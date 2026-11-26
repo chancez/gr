@@ -47,8 +47,9 @@ func (m *model) rebuildMain() {
 	// The rows' controls go with the rows' drawings.
 	m.drawnControls = nil
 	if m.mode == modeCompose {
-		// The comment box stays under the row it opened under, wherever that row now is.
-		m.main.attach = m.main.cursor
+		// The comment box stays under the row it opened under, wherever that row now is, or under
+		// the cursor once that row is gone. The cursor is clamped to the new rows only by layout.
+		m.main.attach = min(m.main.cursor, len(m.main.rows)-1)
 		for i, r := range m.main.rows {
 			if m.compose.at != "" && r.key(v.files) == m.compose.at {
 				m.main.attach = i

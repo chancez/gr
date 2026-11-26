@@ -13,6 +13,7 @@ import (
 	"github.com/guygrigsby/vimbubble/v2"
 
 	"github.com/chancez/gr/internal/anchor"
+	"github.com/chancez/gr/internal/gittest"
 	"github.com/chancez/gr/internal/review"
 )
 
@@ -429,4 +430,33 @@ func TestMouseInTheCommentBox(t *testing.T) {
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("click, then drag, without vim then with (-want +got):\n%s", diff)
 	}
+}
+
+// A reload that takes away the row the comment box opens under, and the rows down to the cursor,
+// keeps the box on a row that is still there.
+func TestCommentBoxRowGoneOnReload(t *testing.T) {
+	e := newTUIEnv(t)
+	var long []string
+	for i := range 30 {
+		long = append(long, fmt.Sprintf("line %d", i))
+	}
+	e.repo.Write("long.txt", gittest.Lines(long...))
+	e.repo.Commit("add long")
+	e.tick()
+	e.openNav("add long")
+	e.pressRun("l")
+	e.cursorTo(func(r row) bool { return addedLine(r) && r.line.Text == "line 29" })
+	e.press("c")
+	e.typeText("Gone soon.")
+	e.repo.Write("long.txt", gittest.Lines("line 0"))
+	e.repo.Git("commit", "-q", "-a", "--amend", "-m", "add long")
+	e.tick()
+	p := &e.m.main
+	if p.attach < 0 || p.attach >= len(p.rows) {
+		t.Fatalf("the box hangs under row %d of %d", p.attach, len(p.rows))
+	}
+	if !strings.Contains(e.screen(), "Gone soon.") {
+		t.Errorf("the box is not on screen:\n%s", e.screen())
+	}
+	e.m.View()
 }
