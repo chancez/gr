@@ -114,7 +114,7 @@ func TestControls(t *testing.T) {
 			e.m.fileReviewed(e.m.views[e.m.current], 1))
 	}
 	e.click("box", "close, asking if unsaved")
-	if got, want := e.shownControls(""), []string{"save", "close, asking if unsaved", "open $EDITOR", "save", "discard it", "keep editing"}; !reflect.DeepEqual(got, want) {
+	if got, want := e.shownControls(""), []string{"save", "close, asking if unsaved", "open $EDITOR", "discard it", "keep editing"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("unsaved comment controls = %q, want %q", got, want)
 	}
 	e.click("closing", "keep editing")

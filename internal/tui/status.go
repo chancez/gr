@@ -64,14 +64,6 @@ func (m *model) renderStatus() string {
 			button(actConfirmYes, look.GlyphYes, "Yes"),
 			button(actConfirmNo, look.GlyphNo, "No"))...)
 		return th.DrawCut(look.Plain, m.width, spans...)
-	case modeCompose:
-		if m.compose.closing {
-			spans := append([]look.Span{look.Warning("Unsaved comment: ")}, m.controls("closing", modeCompose, theClosing.Target(composeSubject{}),
-				button(actComposeSave, look.GlyphSave, "Save"),
-				button(actClosingDiscard, look.GlyphDelete, "Discard"),
-				button(actClosingKeep, look.GlyphEdit, "Keep editing"))...)
-			return th.DrawCut(look.Plain, m.width, spans...)
-		}
 	}
 	if m.picking && m.mode == modeNormal {
 		return m.renderPicking()

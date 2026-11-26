@@ -479,13 +479,21 @@ func (m *model) composeLines(width int) []string {
 	if m.compose.vim != nil {
 		title = append(title, look.Default("  "), look.Mode(m.compose.vim.ModeLabel()))
 	}
-	buttons := th.Render(look.Plain, m.controls("box", modeCompose, theComposer.Target(composeSubject{}),
+	buttons := m.controls("box", modeCompose, theComposer.Target(composeSubject{}),
 		button(actComposeSave, look.GlyphSave, "Save"),
 		button(actComposeClose, look.GlyphCancel, "Cancel"),
-		button(actComposeEditor, look.GlyphEditor, "$EDITOR"))...)
+		button(actComposeEditor, look.GlyphEditor, "$EDITOR"))
+	if m.compose.closing {
+		// The unsaved comment prompt follows the buttons, which stay put under the mouse that
+		// pressed cancel.
+		buttons = append(append(buttons, look.Default("  "), look.Warning("Unsaved:")),
+			m.controls("closing", modeCompose, theClosing.Target(composeSubject{}),
+				button(actClosingDiscard, look.GlyphDelete, "Discard"),
+				button(actClosingKeep, look.GlyphEdit, "Keep editing"))...)
+	}
 	m.compose.area.SetWidth(inner)
 	box := th.Box(boxWidth, true).Render(th.DrawCut(look.Plain, inner, title...) + "\n" + m.compose.area.View() + "\n" +
-		ansi.Truncate(buttons, inner, ""))
+		ansi.Truncate(th.Render(look.Plain, buttons...), inner, ""))
 	lines := strings.Split(box, "\n")
 	for i := range lines {
 		lines[i] = strings.Repeat(" ", indent) + lines[i]
