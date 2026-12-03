@@ -21,9 +21,10 @@ func (a *app) threadsCommand() *cobra.Command {
 	var states []string
 	var unresolved, outdated, current bool
 	cmd := &cobra.Command{
-		Use:   "threads [target]",
-		Short: "List threads on a change, or on a commit across changes",
-		Args:  cobra.MaximumNArgs(1),
+		Use:               "threads [target]",
+		Short:             "List threads on a change, or on a commit across changes",
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: completeArgs(a.completeTargets),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			var f review.ThreadFilter
@@ -241,7 +242,8 @@ func (a *app) commentCommand() *cobra.Command {
 With --commit the thread is on that commit, and --path and --line narrow it to a file and lines.
 The commit message is the path ` + review.CommitMsgPath + `. Without --commit, --path puts the
 thread on the change's whole diff. With neither, it is a top-level comment on the change.`,
-		Args: cobra.MaximumNArgs(1),
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: completeArgs(a.completeTargets),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			svc, change, _, err := a.resolveChange(ctx, cf, firstArg(args))
@@ -468,10 +470,11 @@ func (a *app) submitCommand() *cobra.Command {
 	var bf bodyFlags
 	var approve, requestChanges bool
 	cmd := &cobra.Command{
-		Use:   "submit [target]",
-		Short: "Submit your draft review",
-		Long:  "Submit your draft review with a verdict, comment by default, and an optional summary.",
-		Args:  cobra.MaximumNArgs(1),
+		Use:               "submit [target]",
+		Short:             "Submit your draft review",
+		Long:              "Submit your draft review with a verdict, comment by default, and an optional summary.",
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: completeArgs(a.completeTargets),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			if approve && requestChanges {
@@ -523,7 +526,8 @@ func (a *app) discardCommand() *cobra.Command {
 		Short: "Discard your draft review, or with --review delete a review you submitted",
 		Long: `Discard your draft review and everything in it. With --review N, delete review N, one you
 submitted, with its threads; that is refused when anyone else commented in them.`,
-		Args: cobra.MaximumNArgs(1),
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: completeArgs(a.completeTargets),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc, change, _, err := a.resolveChange(cmd.Context(), cf, firstArg(args))
 			if err != nil {

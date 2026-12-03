@@ -93,10 +93,11 @@ Logs go to $XDG_STATE_HOME/gr/gr.log, by default ~/.local/state/gr/gr.log.
 Commands that act on a change take --change to pick one by number or id prefix. Without it, they
 use the change for the current branch. Reviewing and commenting create it if needed; the gr change
 commands only find one, and take a change number such as 4 directly.`,
-		Args:          cobra.MaximumNArgs(1),
-		Version:       versionOf(version, info, ok),
-		SilenceUsage:  true,
-		SilenceErrors: true,
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: completeArgs(a.completeTargets),
+		Version:           versionOf(version, info, ok),
+		SilenceUsage:      true,
+		SilenceErrors:     true,
 	}
 	var cf changeFlags
 	cf.register(root)
@@ -163,6 +164,7 @@ commands only find one, and take a change number such as 4 directly.`,
 		cmd.Annotations = map[string]string{writesAsAuthor: "true"}
 		root.AddCommand(cmd)
 	}
+	a.registerCompletions(root)
 	return root
 }
 

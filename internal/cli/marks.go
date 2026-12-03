@@ -28,7 +28,8 @@ func (a *app) markCommand(reviewed bool) *cobra.Command {
 With --commit alone the whole commit is ` + use + `ed. -p narrows it to files, and the commit
 message is the path ` + review.CommitMsgPath + `. Without --commit, -p ` + use + `s files of the change's whole
 diff, where a mark lapses when the file's content changes. gr change show lists what is marked.`,
-		Args: cobra.MaximumNArgs(1),
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: completeArgs(a.completeTargets),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			if commit == "" && len(paths) == 0 {

@@ -20,7 +20,8 @@ func (a *app) reviewCommand() *cobra.Command {
 		Long: `Find or create the change for a target, record a new revision if it moved, and show it.
 
 A target is a branch (default: the current one), a range A..B, or a commit.`,
-		Args: cobra.MaximumNArgs(1),
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: completeArgs(a.completeTargets),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc, change, rev, err := a.resolveChange(cmd.Context(), cf, firstArg(args))
 			if err != nil {
@@ -89,10 +90,11 @@ func (a *app) changeCommand() *cobra.Command {
 	}
 	var cf changeRef
 	show := &cobra.Command{
-		Use:   "show [change]",
-		Short: "Show a change with its revisions and reviews",
-		Long:  "Show a change with its revisions, reviews, and what you marked reviewed.\n\n" + changeArgHelp,
-		Args:  cobra.MaximumNArgs(1),
+		Use:               "show [change]",
+		Short:             "Show a change with its revisions and reviews",
+		Long:              "Show a change with its revisions, reviews, and what you marked reviewed.\n\n" + changeArgHelp,
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: completeArgs(a.completeChangeOrTarget),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc, change, rev, err := a.findChange(cmd.Context(), cf, firstArg(args), true)
 			if err != nil {
@@ -107,10 +109,11 @@ func (a *app) changeCommand() *cobra.Command {
 	setState := func(use, short string, state store.ChangeState) *cobra.Command {
 		var cf changeRef
 		c := &cobra.Command{
-			Use:   use + " [change]",
-			Short: short,
-			Long:  short + ".\n\n" + changeArgHelp,
-			Args:  cobra.MaximumNArgs(1),
+			Use:               use + " [change]",
+			Short:             short,
+			Long:              short + ".\n\n" + changeArgHelp,
+			Args:              cobra.MaximumNArgs(1),
+			ValidArgsFunction: completeArgs(a.completeChangeOrTarget),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				// Only a closed change can be reopened, so reopen falls back to the branch's latest.
 				svc, change, _, err := a.findChange(cmd.Context(), cf, firstArg(args), state == store.ChangeOpen)
@@ -153,7 +156,8 @@ the parent has landed. The change records a new revision against the new base, a
 re-anchor onto it.
 
 ` + changeArgHelp,
-		Args: cobra.RangeArgs(1, 2),
+		Args:              cobra.RangeArgs(1, 2),
+		ValidArgsFunction: completeArgs(a.completeBranches, a.completeChangeOrTarget),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc, change, _, err := a.findChange(cmd.Context(), bf, firstArg(args[1:]), false)
 			if err != nil {
@@ -177,7 +181,8 @@ it follows. A change already open on that branch is dropped if it has no reviews
 the move fails. A title that was the old branch's name becomes the new one's.
 
 The change is a number such as 4 or #4, or the branch it follows now, if that still exists.`,
-		Args: cobra.RangeArgs(1, 2),
+		Args:              cobra.RangeArgs(1, 2),
+		ValidArgsFunction: completeArgs(a.completeChangeOrTarget, a.completeBranches),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc, change, _, err := a.findChange(cmd.Context(), changeRef{}, args[0], false)
 			if err != nil {
@@ -207,7 +212,8 @@ The change is a number such as 4 or #4, or the branch it follows now, if that st
 with --force. Abandoning keeps a change listed; deleting removes it.
 
 ` + changeArgHelp,
-		Args: cobra.MaximumNArgs(1),
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: completeArgs(a.completeChangeOrTarget),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc, change, _, err := a.findChange(cmd.Context(), df, firstArg(args), false)
 			if err != nil {
