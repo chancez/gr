@@ -31,10 +31,14 @@ func TestComplete(t *testing.T) {
 	e.repo.Commit("root")
 	e.repo.Git("checkout", "-q", "-b", "feature")
 	e.repo.Write("f.txt", gittest.Lines("b"))
-	e.repo.Commit("b")
+	commit := e.repo.Commit("b")
 	e.repo.Git("branch", "fix")
 	e.run("Human", "review")
 	e.run("Human", "change", "title", "Feature work")
+	e.run("Human", "comment", "--commit", commit, "-p", "f.txt", "-l", "1", "-m", "why?\nmore")
+	e.run("Human", "comment", "-m", "overall")
+	e.run("Human", "submit", "-m", "summary")
+	e.run("Human", "resolve", "2")
 
 	tests := []struct {
 		args []string
@@ -73,6 +77,37 @@ func TestComplete(t *testing.T) {
 	}, {
 		args: []string{"comment", "--base", "m"},
 		want: []string{"main", ":4"},
+	}, {
+		args: []string{"thread", ""},
+		want: []string{"r1\topen: summary", "1\topen: why?", "2\tresolved: overall", ":4"},
+	}, {
+		args: []string{"thread", "#"},
+		want: []string{"#1\topen: why?", "#2\tresolved: overall", ":4"},
+	}, {
+		args: []string{"resolve", ""},
+		want: []string{"r1\topen: summary", "1\topen: why?", ":4"},
+	}, {
+		// Each thread once.
+		args: []string{"reopen", "1", ""},
+		want: []string{"2\tresolved: overall", ":4"},
+	}, {
+		args: []string{"delete", "--thread", "2"},
+		want: []string{"2\tresolved: overall", ":4"},
+	}, {
+		args: []string{"comment", "--commit", ""},
+		want: []string{short(commit) + "\tb", ":36"},
+	}, {
+		args: []string{"mark", "-p", ""},
+		want: []string{"f.txt", ":4"},
+	}, {
+		args: []string{"mark", "--commit", commit, "-p", ""},
+		want: []string{"/COMMIT_MSG", "f.txt", ":4"},
+	}, {
+		args: []string{"comment", "--side", ""},
+		want: []string{"old", "new", ":4"},
+	}, {
+		args: []string{"threads", "--state", ""},
+		want: []string{"open", "addressed", "resolved", ":4"},
 	}, {
 		args: []string{"change", "list", ""},
 		want: []string{":4"},

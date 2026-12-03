@@ -65,6 +65,7 @@ func (a *app) threadsCommand() *cobra.Command {
 	a.syncFlag(cmd)
 	cmd.Flags().StringVar(&commit, "commit", "", "list threads anchored to this commit, in any change")
 	cmd.Flags().StringSliceVar(&states, "state", nil, "only threads in these states: open, addressed, resolved")
+	cmd.RegisterFlagCompletionFunc("state", cobra.FixedCompletions([]cobra.Completion{"open", "addressed", "resolved"}, cobra.ShellCompDirectiveNoFileComp))
 	cmd.Flags().BoolVarP(&unresolved, "unresolved", "u", false, "only open and addressed threads")
 	cmd.Flags().BoolVar(&outdated, "outdated", false, "only outdated threads (--outdated=false for current ones)")
 	cmd.Flags().BoolVar(&current, "current", false, "only threads that are not outdated")
@@ -74,9 +75,10 @@ func (a *app) threadsCommand() *cobra.Command {
 func (a *app) threadCommand() *cobra.Command {
 	var cf changeFlags
 	cmd := &cobra.Command{
-		Use:   "thread <ref>",
-		Short: "Show one thread",
-		Args:  cobra.ExactArgs(1),
+		Use:               "thread <ref>",
+		Short:             "Show one thread",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: completeArgs(a.completeThreads()),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			svc, change, _, err := a.resolveChange(ctx, cf, "")
@@ -288,6 +290,7 @@ thread on the change's whole diff. With neither, it is a top-level comment on th
 	cmd.Flags().StringVarP(&path, "path", "p", "", "file to comment on, or "+review.CommitMsgPath)
 	cmd.Flags().StringVarP(&lines, "line", "l", "", "line N or range N-M")
 	cmd.Flags().StringVar(&side, "side", "new", "side of the diff: old or new")
+	cmd.RegisterFlagCompletionFunc("side", cobra.FixedCompletions([]cobra.Completion{"old", "new"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd
 }
 
@@ -314,10 +317,11 @@ func (a *app) replyCommand() *cobra.Command {
 	var bf bodyFlags
 	var draft bool
 	cmd := &cobra.Command{
-		Use:   "reply <ref>",
-		Short: "Reply to a thread",
-		Long:  "Reply to a thread. The reply is published immediately unless --draft adds it to your draft review.",
-		Args:  cobra.ExactArgs(1),
+		Use:               "reply <ref>",
+		Short:             "Reply to a thread",
+		Long:              "Reply to a thread. The reply is published immediately unless --draft adds it to your draft review.",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: completeArgs(a.completeThreads()),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			svc, change, _, err := a.resolveChange(ctx, cf, "")
@@ -359,10 +363,11 @@ func (a *app) stateCommand(use string, state store.ThreadState, short string) *c
 	var cf changeFlags
 	var bf bodyFlags
 	cmd := &cobra.Command{
-		Use:   use + " <ref>...",
-		Short: short,
-		Long:  short + ". With -m, also reply.",
-		Args:  cobra.MinimumNArgs(1),
+		Use:               use + " <ref>...",
+		Short:             short,
+		Long:              short + ". With -m, also reply.",
+		Args:              cobra.MinimumNArgs(1),
+		ValidArgsFunction: a.completeThreads(state),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			svc, change, _, err := a.resolveChange(ctx, cf, "")
@@ -462,6 +467,7 @@ words are lost; edit your comment instead.`,
 	}
 	cf.register(cmd)
 	cmd.Flags().StringVar(&thread, "thread", "", "delete this thread, by ref")
+	cmd.RegisterFlagCompletionFunc("thread", a.completeThreads())
 	return cmd
 }
 

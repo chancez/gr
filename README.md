@@ -43,6 +43,17 @@ mise install
 mise run install    # -> ~/.local/bin/gr
 ```
 
+### Shell completion
+
+`gr completion` prints a completion script for bash, zsh, fish, or PowerShell. It completes
+commands, flags, branches, ranges, change numbers, and thread refs. For zsh:
+
+```
+gr completion zsh > "${fpath[1]}/_gr"
+```
+
+`gr completion --help` covers the other shells.
+
 ## Review in the TUI
 
 ```

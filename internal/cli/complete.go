@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/chancez/gr/internal/git"
+	"github.com/chancez/gr/internal/review"
 	"github.com/chancez/gr/internal/store"
 )
 
@@ -55,12 +57,120 @@ func (a *app) completeTargets(cmd *cobra.Command, args []string, toComplete stri
 	return ends, directive
 }
 
-// completeChanges completes open changes by number, with their titles.
-func (a *app) completeChanges(cmd *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
+// completionService opens the service to read from, without asking git whether changes moved.
+func (a *app) completionService(cmd *cobra.Command) (*review.Service, error) {
 	a.sync = false
 	svc, err := a.service(cmd.Context())
 	if err != nil {
 		cobra.CompErrorln(err.Error())
+	}
+	return svc, err
+}
+
+// completionChange finds the change a command line names, by --change or target, else the
+// current branch's.
+func (a *app) completionChange(cmd *cobra.Command, target string) (*review.Service, store.Change, store.Revision, error) {
+	var f changeRef
+	if flag := cmd.Flags().Lookup("change"); flag != nil {
+		f.change = flag.Value.String()
+	}
+	if _, err := a.completionService(cmd); err != nil {
+		return nil, store.Change{}, store.Revision{}, err
+	}
+	svc, c, rev, err := a.findChange(cmd.Context(), f, target, false)
+	if err != nil {
+		cobra.CompErrorln(err.Error())
+	}
+	return svc, c, rev, err
+}
+
+// completeThreads completes the refs of the change's threads not in one of skip and not already
+// given, with their first lines.
+func (a *app) completeThreads(skip ...store.ThreadState) cobra.CompletionFunc {
+	return func(cmd *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
+		svc, change, _, err := a.completionChange(cmd, "")
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		threads, err := svc.Threads(cmd.Context(), change, review.ThreadFilter{})
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		hash := ""
+		if strings.HasPrefix(toComplete, "#") {
+			hash = "#"
+		}
+		var out []cobra.Completion
+		for _, t := range threads {
+			ref := t.Ref()
+			if !t.Summary {
+				ref = hash + ref
+			}
+			if slices.Contains(skip, t.State) || slices.Contains(args, ref) || !strings.HasPrefix(ref, toComplete) {
+				continue
+			}
+			var first string
+			if len(t.Comments) > 0 {
+				first, _, _ = strings.Cut(strings.TrimSpace(t.Comments[0].Body), "\n")
+			}
+			out = append(out, cobra.CompletionWithDesc(ref, string(t.State)+": "+first))
+		}
+		return out, cobra.ShellCompDirectiveNoFileComp
+	}
+}
+
+// completeCommits completes the commits of the change's latest revision, the one a [target]
+// argument names if given, with their subjects.
+func (a *app) completeCommits(cmd *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
+	svc, _, rev, err := a.completionChange(cmd, firstArg(args))
+	if err != nil {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	commits, err := svc.Commits(cmd.Context(), rev)
+	if err != nil {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	var out []cobra.Completion
+	for _, c := range commits {
+		if sha := short(c.SHA); strings.HasPrefix(sha, toComplete) {
+			out = append(out, cobra.CompletionWithDesc(sha, c.Subject()))
+		}
+	}
+	return out, cobra.ShellCompDirectiveNoFileComp | cobra.ShellCompDirectiveKeepOrder
+}
+
+// completePaths completes the files of the commit --commit names, or of the change's whole diff.
+func (a *app) completePaths(cmd *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
+	ctx := cmd.Context()
+	svc, _, rev, err := a.completionChange(cmd, firstArg(args))
+	if err != nil {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	var files []git.FileDiff
+	if commit, _ := cmd.Flags().GetString("commit"); commit != "" {
+		c, err := svc.CommitInRevision(ctx, rev, commit)
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		lists, err := svc.CommitFileLists(ctx, rev, []git.Commit{c})
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		files = lists[c.SHA]
+	} else if files, err = svc.RevisionFileList(ctx, rev); err != nil {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	paths := make([]string, 0, len(files))
+	for _, f := range files {
+		paths = append(paths, f.Path())
+	}
+	return withPrefix(paths, toComplete), cobra.ShellCompDirectiveNoFileComp
+}
+
+// completeChanges completes open changes by number, with their titles.
+func (a *app) completeChanges(cmd *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
+	svc, err := a.completionService(cmd)
+	if err != nil {
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
 	changes, err := svc.ListChanges(cmd.Context(), store.ChangeOpen)
@@ -105,8 +215,8 @@ func withPrefix(values []string, prefix string) []cobra.Completion {
 	return out
 }
 
-// registerCompletions completes --change and --base wherever a command has them, under cmd and
-// its subcommands, and arguments that have no completion of their own complete nothing rather
+// registerCompletions completes --change, --base, --commit, and -p wherever a command has them,
+// under cmd and its subcommands, and arguments that have no completion of their own complete nothing rather
 // than files.
 func (a *app) registerCompletions(cmd *cobra.Command) {
 	if cmd.Flags().Lookup("change") != nil {
@@ -114,6 +224,12 @@ func (a *app) registerCompletions(cmd *cobra.Command) {
 	}
 	if cmd.Flags().Lookup("base") != nil {
 		cmd.RegisterFlagCompletionFunc("base", a.completeBranches)
+	}
+	if cmd.Flags().Lookup("commit") != nil {
+		cmd.RegisterFlagCompletionFunc("commit", a.completeCommits)
+	}
+	if cmd.Flags().Lookup("path") != nil {
+		cmd.RegisterFlagCompletionFunc("path", a.completePaths)
 	}
 	if cmd.ValidArgsFunction == nil {
 		cmd.ValidArgsFunction = cobra.NoFileCompletions
