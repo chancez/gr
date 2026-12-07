@@ -723,6 +723,16 @@ var (
 	actSplitView   = appAction("split or unified", func(m *model) tea.Cmd { m.split = !m.split; m.rebuildMain(); return nil })
 	actIgnoreSpace = loadedApp("hide or show whitespace changes", func(m *model) tea.Cmd { m.toggleIgnoreSpace(); return nil })
 	actAutoAdvance = appAction("toggle auto-advance after marking", func(m *model) tea.Cmd { m.toggleAutoAdvance(); return nil })
+	actHideSidebar = &interact.Action[*model, appSubject]{
+		Title:   "hide sidebar",
+		Applies: func(m *model, _ appSubject) bool { return !m.navHidden },
+		Run:     func(m *model, _ appSubject) tea.Cmd { m.setNavHidden(true); return nil },
+	}
+	actShowSidebar = &interact.Action[*model, appSubject]{
+		Title:   "show sidebar",
+		Applies: func(m *model, _ appSubject) bool { return m.navHidden },
+		Run:     func(m *model, _ appSubject) tea.Cmd { m.setNavHidden(false); return nil },
+	}
 	actSearch      = loadedApp("search", func(m *model) tea.Cmd { return m.openSearch() })
 	actPickBase    = loadedApp("change the base branch", func(m *model) tea.Cmd { return m.openBase() })
 	actSwitch      = appAction("switch to another change", func(m *model) tea.Cmd { return m.pickChange() })
@@ -848,6 +858,7 @@ var (
 	diffPaneKind       *interact.Kind[*model, paneSubject]
 	overviewPaneKind   *interact.Kind[*model, paneSubject]
 	appKind            *interact.Kind[*model, appSubject]
+	sidebarTitleKind   *interact.Kind[*model, appSubject]
 	composeBoxKind     *interact.Kind[*model, composeSubject]
 	closingKind        *interact.Kind[*model, composeSubject]
 	verdictKind        *interact.Kind[*model, verdictSubject]
@@ -892,9 +903,11 @@ func init() {
 		actNextThreadInDiff, actPrevThreadInDiff, actNextUnresolved, actPrevUnresolved, actSelectLines, actFoldPrefix, actFilterFiles)...)
 	overviewPaneKind = interact.NewKind(func(paneSubject) string { return "Overview" }, append(readerMovesOf.actions(),
 		actToSidebar, actNextThreadInOverview, actPrevThreadInOverview, actNextUnresolved, actPrevUnresolved, actFoldPrefix)...)
+	// The sidebar itself, as its titles and dividers offer it in a menu.
+	sidebarTitleKind = interact.NewKind(func(appSubject) string { return "Sidebar" }, actHideSidebar)
 	appKind = interact.NewKind(func(appSubject) string { return "gr" }, append([]*interact.Action[*model, appSubject]{
 		actQuit, actShowHelp, actCancel, actNextPane, actPrevPane, actNextList, actPrevList, actReload, actSplitView,
-		actAutoAdvance, actIgnoreSpace, actSearch, actPickBase, actCompare, actSwitch, actSearchNext, actSearchPrev, actJumpBack, actJumpForward,
+		actAutoAdvance, actHideSidebar, actShowSidebar, actIgnoreSpace, actSearch, actPickBase, actCompare, actSwitch, actSearchNext, actSearchPrev, actJumpBack, actJumpForward,
 		actAllChanges, actOverview, actNextCommit, actPrevCommit, actNextUnseen, actPrevUnseen, actPalette,
 		actNewTab, actCloseTab, actNextTab, actPrevTab, actTabRight, actTabLeft}, actGoTab[:]...)...)
 
@@ -1032,6 +1045,8 @@ func init() {
 		{actCancel, "esc", "clear search, selection", []string{"esc"}},
 		{actAutoAdvance, "+", "auto-advance after marking", []string{"+"}},
 		{actSplitView, "s", "split/unified", []string{"s"}},
+		{actHideSidebar, "\\", "hide/show the sidebar", []string{"\\"}},
+		{actShowSidebar, "", "", []string{"\\"}},
 		{actIgnoreSpace, "W", "hide/show whitespace changes", []string{"W"}},
 		{actPickBase, "B", "change the base branch", []string{"B"}},
 		{actCompare, "p", "pick two revisions to compare", []string{"p"}},
@@ -1145,6 +1160,7 @@ var (
 	theDiffPane        *interact.Place[*model, paneSubject]
 	theOverviewPane    *interact.Place[*model, paneSubject]
 	theApp             *interact.Place[*model, appSubject]
+	theSidebarTitle    *interact.Place[*model, appSubject]
 	theComposer        *interact.Place[*model, composeSubject]
 	theClosing         *interact.Place[*model, composeSubject]
 	theVerdict         *interact.Place[*model, verdictSubject]
@@ -1182,6 +1198,7 @@ func init() {
 	theDiffPane = interact.List(diffPaneKind)
 	theOverviewPane = interact.List(overviewPaneKind)
 	theApp = interact.List(appKind)
+	theSidebarTitle = interact.List(sidebarTitleKind)
 	theComposer = interact.List(composeBoxKind)
 	theClosing = interact.List(closingKind)
 	theVerdict = interact.List(verdictKind)

@@ -155,6 +155,7 @@ var (
 	prevFile        control
 	nextFile        control
 	filterButton    control
+	showSidebar     control
 )
 
 func init() {
@@ -194,6 +195,7 @@ func init() {
 	prevFile = button(actPrevFile, look.GlyphPrev, "Prev file")
 	nextFile = button(actNextFile, look.GlyphNext, "Next file")
 	filterButton = button(actFilterThreads, look.GlyphFilter, "")
+	showSidebar = button(actShowSidebar, look.GlyphNext, "Sidebar")
 }
 
 const controlZone = "control:"

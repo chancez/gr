@@ -102,18 +102,25 @@ func (m *model) mouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 	if msg.Y >= bh {
 		return m, nil
 	}
-	// Titles, dividers, and indicators have no menu, so a right click on one does nothing.
-	if right && msg.X < nw && msg.Y == 0 {
-		return m, nil
+	// A right click on the sidebar's titles, dividers, or space past its entries opens the
+	// sidebar's menu.
+	sidebarMenu := func() (tea.Model, tea.Cmd) {
+		return m, m.openMenu(theSidebarTitle.Target(appSubject{}), msg.X, msg.Y)
 	}
 	if nw > 0 && msg.X == nw {
+		if right {
+			return sidebarMenu()
+		}
 		// The divider: drag to resize the sidebar.
-		m.dragging = !right
+		m.dragging = true
 		return m, nil
 	}
 	if vh, fh := m.sidebarHeights(bh); msg.X < nw && fh > 0 && msg.Y == vh {
+		if right {
+			return sidebarMenu()
+		}
 		// The divider between the commit list and the file list: drag to resize them.
-		m.draggingSplit = !right
+		m.draggingSplit = true
 		return m, nil
 	}
 	if msg.X < nw {
@@ -132,6 +139,9 @@ func (m *model) mouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 				m.openFile()
 			}
 			return m, nil
+		}
+		if right && i < 0 {
+			return sidebarMenu()
 		}
 		if !right {
 			m.setFocus(f)

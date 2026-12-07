@@ -576,8 +576,19 @@ func (m *model) renderSidebar(width, height int) []string {
 	return out
 }
 
-// mainHeader titles the main pane with the view and the file under the cursor.
+// mainHeader titles the main pane with the view and the file under the cursor. While the sidebar
+// is hidden, a button at its start shows it again.
 func (m *model) mainHeader(width int) string {
+	if !m.navHidden {
+		return m.viewHeader(width)
+	}
+	show := m.r.th.Render(paneSurface(m.focus == focusMain), append([]look.Span{look.Default(" ")},
+		m.controls("sidebar", modeNormal, theApp.Target(appSubject{}), showSidebar)...)...)
+	return show + m.viewHeader(max(width-ansi.StringWidth(show), 0))
+}
+
+// viewHeader is the main pane's title bar for the view and the file under the cursor.
+func (m *model) viewHeader(width int) string {
 	v := m.views[m.current]
 	label := " " + m.viewLabel(v) + " "
 	var size, controls []look.Span

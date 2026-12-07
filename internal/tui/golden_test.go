@@ -167,6 +167,13 @@ func TestGoldenScreens(t *testing.T) {
 		e.pressRun("B")
 		e.golden("dark-base-picker")
 	})
+	t.Run("hidden sidebar", func(t *testing.T) {
+		e := goldenEnv(t)
+		e.m.Update(tea.BackgroundColorMsg{Color: lipgloss.Color("#000000")})
+		e.openNav("say hello")
+		e.press("\\")
+		e.golden("dark-hidden-sidebar")
+	})
 	t.Run("menu", func(t *testing.T) {
 		e := goldenEnv(t)
 		e.m.Update(tea.BackgroundColorMsg{Color: lipgloss.Color("#000000")})

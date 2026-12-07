@@ -108,6 +108,7 @@ every review, its summary, and its threads with the code they are on. `?` lists 
 | `F` | filter the overview's threads by state; elsewhere, filter the files by glob |
 | `S` | submit your review: approve, request changes, or comment |
 | `s` | toggle split diff |
+| `\` | hide or show the sidebar |
 | `W` | hide/show whitespace changes; a file's menu hides them in that file alone |
 | `U` | in all changes, include or leave out what is uncommitted; read-only while included |
 | `B` | pick another base branch for the change, as for a stacked branch: type to filter, click or enter to pick |

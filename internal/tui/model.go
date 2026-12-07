@@ -153,7 +153,9 @@ type model struct {
 	filesNav navList
 	// navWidth is the sidebar width once dragged or set in the config, or 0 for the default.
 	navWidth int
-	dragging bool
+	// navHidden hides the sidebar, for the main pane to take its width.
+	navHidden bool
+	dragging  bool
 	// navHovering is set while the mouse is over line navHover of the sidebar, whose entry there
 	// is drawn in full when truncated.
 	navHovering bool
@@ -593,7 +595,7 @@ func (m *model) layoutSizes() (navWidth, mainWidth, bodyHeight int) {
 	if m.navWidth > 0 {
 		navWidth = min(m.navWidth, m.width-20)
 	}
-	if m.width < 50 {
+	if m.width < 50 || m.navHidden {
 		navWidth = 0
 	}
 	mainWidth = m.width - navWidth
@@ -652,8 +654,12 @@ func (m *model) normalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// focusOrder is the panes from left to right. The files list is skipped when the view has none.
+// focusOrder is the panes from left to right. The files list is skipped when the view has none,
+// and the sidebar while it is hidden.
 func (m *model) focusOrder() []focus {
+	if m.navHidden {
+		return []focus{focusMain}
+	}
 	if len(m.filesNav.items) == 0 {
 		return []focus{focusViews, focusMain}
 	}
@@ -672,15 +678,29 @@ func (m *model) cycleFocus(n int) {
 	m.setFocus(order[(i+n+len(order))%len(order)])
 }
 
-// setFocus focuses a pane, remembering the sidebar section so h returns to it.
+// setFocus focuses a pane, remembering the sidebar section so h returns to it. Focusing the
+// sidebar shows it, if it is hidden.
 func (m *model) setFocus(f focus) {
 	if f == focusFiles && len(m.filesNav.items) == 0 {
 		f = focusViews
 	}
 	if f == focusViews || f == focusFiles {
 		m.lastSidebar = f
+		m.setNavHidden(false)
 	}
 	m.focus = f
+}
+
+// setNavHidden hides the sidebar, moving focus to the main pane, or shows it again.
+func (m *model) setNavHidden(hidden bool) {
+	if m.navHidden == hidden {
+		return
+	}
+	m.navHidden, m.navHovering = hidden, false
+	if hidden {
+		m.focus = focusMain
+	}
+	m.relayout(false)
 }
 
 // focusSidebar focuses the sidebar section used last, the file list by default.
