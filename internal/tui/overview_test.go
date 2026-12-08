@@ -254,3 +254,44 @@ func TestNewWorkStaysOffered(t *testing.T) {
 		t.Errorf("after its button: change #%d %s, want #2 open", c.Seq, c.State)
 	}
 }
+
+// A base rewritten under the branch, as main reset to drop a commit the branch is on, holds the
+// change at the base it had, and says so.
+func TestBaseRewrittenShows(t *testing.T) {
+	e := newTUIEnv(t)
+	e.repo.Git("checkout", "-q", "main")
+	e.repo.Write("other.go", "package main\n")
+	moved := e.repo.Commit("main moves")
+	e.repo.Git("checkout", "-q", "feature")
+	e.repo.Git("rebase", "-q", "main")
+	e.tick()
+	e.repo.Git("checkout", "-q", "main")
+	e.repo.Git("reset", "-q", "--hard", "main~1")
+	e.repo.Write("other.go", "package other\n")
+	e.repo.Commit("main moves, rewritten")
+	e.repo.Git("checkout", "-q", "feature")
+	e.tick()
+	e.openNav("Overview")
+	type shown struct {
+		Base      string
+		Rewritten bool
+		Line      bool
+		Status    bool
+	}
+	screen := e.screen()
+	got := shown{
+		Base:      e.m.data.revision.BaseSHA,
+		Rewritten: e.m.data.baseRewritten,
+		Line:      strings.Contains(screen, "main was rewritten; #1 shows feature from its old base until it is rebased onto main"),
+		Status:    strings.Contains(screen, "base rewritten"),
+	}
+	want := shown{
+		Base:      moved,
+		Rewritten: true,
+		Line:      true,
+		Status:    true,
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("after main was rewritten (-want +got):\n%s\n%s", diff, screen)
+	}
+}

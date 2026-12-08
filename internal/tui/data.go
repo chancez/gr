@@ -27,6 +27,9 @@ type changeData struct {
 	// emptied is set on an open change whose branch has no commits of its own left, though its
 	// own are not on the base: whether it merged is the viewer's to say.
 	emptied bool
+	// baseRewritten is set on an open change whose base branch was rewritten under its branch,
+	// which is held at the base it had until rebased.
+	baseRewritten bool
 	// newWork is how many commits a closed change's branch has that the change never had, up to
 	// branchHead, for a new change.
 	newWork     int
@@ -163,6 +166,9 @@ func load(ctx context.Context, svc *review.Service, changeID string, opts *diffO
 		return nil, err
 	}
 	if d.emptied, err = svc.Emptied(ctx, change, rev); err != nil {
+		return nil, err
+	}
+	if d.baseRewritten, err = svc.BaseRewritten(ctx, change, rev); err != nil {
 		return nil, err
 	}
 	if d.newWork, d.branchHead, err = svc.NewWork(ctx, change, rev); err != nil {

@@ -339,6 +339,15 @@ func (a *app) resolveChange(ctx context.Context, f changeFlags, spec string) (*r
 				"gr change merged or gr change abandon closes it", c.Branch, c.Seq, c.BaseBranch)
 			fmt.Fprintln(a.stderr, a.notice)
 		}
+		rewritten, err := svc.BaseRewritten(ctx, c, rev)
+		if err != nil {
+			return nil, store.Change{}, store.Revision{}, err
+		}
+		if rewritten {
+			a.notice = fmt.Sprintf("%s was rewritten; change #%d is cut at its old base until %s is rebased onto %s",
+				c.BaseBranch, c.Seq, c.Branch, c.BaseBranch)
+			fmt.Fprintln(a.stderr, a.notice)
+		}
 	}
 
 	if target.Stacked {

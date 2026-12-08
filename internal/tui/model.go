@@ -619,6 +619,9 @@ func (m *model) pinned() [][]look.Span {
 		return nil
 	}
 	details := overviewDetails(m.data)
+	if line := m.baseRewrittenLine(); line != nil {
+		details = append(details[:len(details)-1:len(details)-1], line, details[len(details)-1])
+	}
 	if line := m.newWorkLine(); line != nil {
 		// Before the blank line that ends them.
 		details = append(details[:len(details)-1:len(details)-1], line, details[len(details)-1])

@@ -76,6 +76,18 @@ func (m *model) openNewWork() func() tea.Msg {
 	}
 }
 
+// baseRewrittenLine says, in the overview's details, that the change's base branch was rewritten
+// under its branch, which is shown from the base it had until it is rebased.
+func (m *model) baseRewrittenLine() []look.Span {
+	d := m.data
+	if d == nil || !d.baseRewritten {
+		return nil
+	}
+	c := d.change
+	return []look.Span{look.Warning(fmt.Sprintf("%s was rewritten; #%d shows %s from its old base until it is rebased onto %s",
+		c.BaseBranch, c.Seq, c.Branch, c.BaseBranch))}
+}
+
 // newWorkLine says, in the overview's details, that the closed change's branch has moved on, with
 // the button that opens a change for it: there for as long as that is so, where the question is
 // asked once.
