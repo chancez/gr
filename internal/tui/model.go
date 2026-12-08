@@ -838,6 +838,14 @@ func (m *model) frame() string {
 		m.picker.layout(m.width, bh)
 		screen = overlay(screen, m.picker.render(m.r.th), m.picker.x, m.picker.y)
 	}
+	if m.mode == modeConfirm {
+		// What the prompt covers fades, so the prompt is what stands out.
+		for i := range screen {
+			screen[i] = m.r.th.Fade(screen[i])
+		}
+		lines, x, y := m.renderConfirm(m.width, bh)
+		screen = overlay(screen, lines, x, y)
+	}
 	if hints := m.prefixHints(); len(hints) > 0 {
 		// At the bottom right, over the main pane, clear of the status bar.
 		w := ansi.StringWidth(hints[0])

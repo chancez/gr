@@ -50,20 +50,6 @@ func (m *model) renderStatus() string {
 			button(actVerdictCancel, look.GlyphCancel, "Cancel"))...)
 		spans = append(append(spans, look.Default("  ")), look.Hint("A R C", "skip the summary")...)
 		return th.DrawCut(look.Plain, m.width, spans...)
-	case modeConfirm:
-		t := theConfirm.Target(confirmSubject{})
-		if c := m.confirm; c.no != nil {
-			// A choice, not a warning: its answers are its own.
-			spans := append([]look.Span{look.Warning(c.prompt), look.Default("  ")}, m.controls("confirm", modeConfirm, t,
-				button(actConfirmYes, look.GlyphNone, c.yes),
-				button(actConfirmNo, look.GlyphNone, c.noLabel),
-				button(actConfirmLater, look.GlyphNone, "Later"))...)
-			return th.DrawCut(look.Plain, m.width, spans...)
-		}
-		spans := append([]look.Span{look.Error(m.confirm.prompt), look.Default("  ")}, m.controls("confirm", modeConfirm, t,
-			button(actConfirmYes, look.GlyphYes, "Yes"),
-			button(actConfirmNo, look.GlyphNo, "No"))...)
-		return th.DrawCut(look.Plain, m.width, spans...)
 	}
 	if m.picking && m.mode == modeNormal {
 		return m.renderPicking()
@@ -99,8 +85,8 @@ func (m *model) renderStatus() string {
 		left = append(left, look.Hint("esc", "clears")...)
 	}
 	l := th.Render(look.Plain, left...)
-	if m.mode == modeCompose {
-		// Keys go to the comment box, whose controls are its hints.
+	if m.mode == modeCompose || m.mode == modeConfirm {
+		// Keys go to the comment box or the prompt, whose controls are their hints.
 		return look.Fit(l, m.width)
 	}
 	// Fit the hints in what the left side leaves, keeping help and quit.
@@ -123,4 +109,39 @@ func (m *model) renderPicking() string {
 		button(actStopPicking, look.GlyphCancel, "Done"))...)
 	spans = append(append(spans, look.Default("  ")), look.Hint("x", "selects")...)
 	return m.r.th.DrawCut(look.Plain, m.width, spans...)
+}
+
+// renderConfirm draws the y/n prompt as a popup, centered in a screen of width by height, so it
+// is not missed as a status line is: its lines and where they go.
+func (m *model) renderConfirm(width, height int) (lines []string, x, y int) {
+	th := m.r.th
+	t := theConfirm.Target(confirmSubject{})
+	c := m.confirm
+	prompt := look.Error
+	var buttons []look.Span
+	if c.no != nil {
+		// A choice, not a warning: its answers are its own.
+		prompt = look.Warning
+		buttons = m.controls("confirm", modeConfirm, t,
+			button(actConfirmYes, look.GlyphNone, c.yes),
+			button(actConfirmNo, look.GlyphNone, c.noLabel),
+			button(actConfirmLater, look.GlyphNone, "Later"))
+	} else {
+		buttons = m.controls("confirm", modeConfirm, t,
+			button(actConfirmYes, look.GlyphYes, "Yes"),
+			button(actConfirmNo, look.GlyphNo, "No"))
+	}
+	w := max(ansi.StringWidth(c.prompt), ansi.StringWidth(th.Render(look.Plain, buttons...)))
+	w = min(max(w+4, 40), 72, width-4)
+	inner := w - 4
+	var body []string
+	for _, l := range look.Wrap(c.prompt, inner) {
+		body = append(body, th.Draw(look.Plain, inner, prompt(l)))
+	}
+	body = append(body, look.Fit("", inner))
+	for _, l := range th.Wrap(inner, buttons...) {
+		body = append(body, th.Draw(look.Plain, inner, l...))
+	}
+	lines = strings.Split(th.Box(w, true).Render(strings.Join(body, "\n")), "\n")
+	return lines, max((width-w)/2, 0), max((height-len(lines))/2, 0)
 }
