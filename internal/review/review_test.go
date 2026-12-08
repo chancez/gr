@@ -1014,6 +1014,101 @@ func TestRebasedOffALandedParent(t *testing.T) {
 	}
 }
 
+// A stacked branch whose parent is rebased, while it is not, stays cut at the parent's old head,
+// so the parent's old commits do not show up as its own, until it is rebased too.
+func TestBaseRewritten(t *testing.T) {
+	type cut struct {
+		Seq       int
+		Base      string
+		Head      string
+		Rewritten bool
+	}
+	setup := func(t *testing.T) (e *env, s *review.Service, change store.Change, parent, child string) {
+		e = newEnv(t)
+		e.repo.Write("a.txt", "a\n")
+		e.repo.Commit("root")
+		e.repo.Git("checkout", "-q", "-b", "parent")
+		e.repo.Write("p.txt", "p\n")
+		parent = e.repo.Commit("parent")
+		e.repo.Git("checkout", "-q", "-b", "child")
+		e.repo.Write("c.txt", "c\n")
+		child = e.repo.Commit("child")
+		s = e.service(human)
+		change, _ = e.ensure(s, "")
+		if change.BaseBranch != "parent" {
+			t.Fatalf("change on %s; want parent", change.BaseBranch)
+		}
+		e.repo.Git("checkout", "-q", "main")
+		e.repo.Write("m.txt", "m\n")
+		e.repo.Commit("main moves")
+		e.repo.Git("checkout", "-q", "parent")
+		e.repo.Git("rebase", "-q", "main")
+		e.repo.Git("checkout", "-q", "child")
+		return e, s, change, parent, child
+	}
+	got := func(t *testing.T, s *review.Service, change store.Change, rev store.Revision) cut {
+		t.Helper()
+		rewritten, err := s.BaseRewritten(t.Context(), change, rev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cut{
+			Seq:       rev.Seq,
+			Base:      rev.BaseSHA,
+			Head:      rev.HeadSHA,
+			Rewritten: rewritten,
+		}
+	}
+
+	t.Run("held", func(t *testing.T) {
+		e, s, change, parent, child := setup(t)
+		_, rev, err := s.Sync(t.Context(), change)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := cut{
+			Seq:       1,
+			Base:      parent,
+			Head:      child,
+			Rewritten: true,
+		}
+		if diff := cmp.Diff(want, got(t, s, change, rev)); diff != "" {
+			t.Errorf("after the parent's rebase (-want +got):\n%s", diff)
+		}
+
+		e.repo.Git("rebase", "-q", "--onto", "parent", parent, "child")
+		_, rev, err = s.Sync(t.Context(), change)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want = cut{
+			Seq:  2,
+			Base: strings.TrimSpace(e.repo.Git("rev-parse", "parent")),
+			Head: strings.TrimSpace(e.repo.Git("rev-parse", "child")),
+		}
+		if diff := cmp.Diff(want, got(t, s, change, rev)); diff != "" {
+			t.Errorf("after the child's rebase (-want +got):\n%s", diff)
+		}
+	})
+
+	// Moving the base by hand is no rewrite: the change is cut at the new base.
+	t.Run("moved", func(t *testing.T) {
+		e, s, change, _, child := setup(t)
+		moved, rev, err := s.SetBase(t.Context(), change, "main")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := cut{
+			Seq:  2,
+			Base: strings.TrimSpace(e.repo.Git("rev-parse", "main~1")),
+			Head: child,
+		}
+		if diff := cmp.Diff(want, got(t, s, moved, rev)); diff != "" {
+			t.Errorf("after moving onto main (-want +got):\n%s", diff)
+		}
+	})
+}
+
 // Moving a change onto its branch's new name drops a change opened there without reviews.
 func TestSetBranch(t *testing.T) {
 	e := newEnv(t)

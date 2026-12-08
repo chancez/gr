@@ -387,12 +387,18 @@ func shortSHA(sha string) string {
 // and marks it merged once its commits have landed on the base branch. It returns the change and its
 // latest revision. Nothing is written when nothing moved.
 func (s *Service) Sync(ctx context.Context, change store.Change) (store.Change, store.Revision, error) {
+	return s.syncing(ctx, change, true)
+}
+
+// syncing is Sync. With hold, a branch left behind by a rewritten base is cut where it was, as
+// BaseRewritten says; without, as when the base has just been moved by hand, it is cut at the base.
+func (s *Service) syncing(ctx context.Context, change store.Change, hold bool) (store.Change, store.Revision, error) {
 	if s.stale {
 		latest, err := s.store.LatestRevision(ctx, change.ID)
 		return change, latest, err
 	}
 	for range syncAttempts {
-		synced, rev, err := s.sync(ctx, change)
+		synced, rev, err := s.sync(ctx, change, hold)
 		if !errors.Is(err, errStale) {
 			return synced, rev, err
 		}
@@ -404,7 +410,7 @@ func (s *Service) Sync(ctx context.Context, change store.Change) (store.Change, 
 // syncAttempts bounds how often Sync redoes re-anchoring that other writers raced.
 const syncAttempts = 3
 
-func (s *Service) sync(ctx context.Context, change store.Change) (store.Change, store.Revision, error) {
+func (s *Service) sync(ctx context.Context, change store.Change, hold bool) (store.Change, store.Revision, error) {
 	latest, err := s.store.LatestRevision(ctx, change.ID)
 	if err != nil {
 		return store.Change{}, store.Revision{}, err
@@ -428,6 +434,11 @@ func (s *Service) sync(ctx context.Context, change store.Change) (store.Change, 
 	base, head, onto, err := s.cut(ctx, change.Branch, change.BaseBranch)
 	if err != nil {
 		return store.Change{}, store.Revision{}, err
+	}
+	if hold && base != latest.BaseSHA && s.baseGone(ctx, change, latest, head) {
+		// The base was rewritten under the branch, which has not been rebased onto it: cut where
+		// it was, so the base's old commits do not show up as the change's.
+		base, onto = latest.BaseSHA, change.BaseBranch
 	}
 	// A branch rebased past its base onto the default branch is on that now.
 	if onto != change.BaseBranch {
@@ -630,6 +641,41 @@ func (s *Service) Emptied(ctx context.Context, change store.Change, latest store
 	return base == head, nil
 }
 
+// BaseRewritten reports whether an open branch change's base branch was rewritten under it, as
+// rebased or reset, while its branch is still on the base it was cut at: the change is held there,
+// so the base's old commits do not show up as its own, until the branch is rebased.
+func (s *Service) BaseRewritten(ctx context.Context, change store.Change, latest store.Revision) (bool, error) {
+	if change.Kind != store.KindBranch || change.State != store.ChangeOpen {
+		return false, nil
+	}
+	exists, err := s.git.BranchExists(ctx, change.Branch)
+	if err != nil || !exists {
+		return false, err
+	}
+	head, err := s.git.ResolveCommit(ctx, "refs/heads/"+change.Branch)
+	if err != nil {
+		return false, err
+	}
+	return s.baseGone(ctx, change, latest, head), nil
+}
+
+// baseGone reports whether latest's base is still under head, but on none of the refs the change
+// may be cut at. What gr cannot read is not gone.
+func (s *Service) baseGone(ctx context.Context, change store.Change, latest store.Revision, head string) bool {
+	if latest.BaseSHA == "" {
+		return false
+	}
+	if on, err := s.git.IsAncestor(ctx, latest.BaseSHA, head); err != nil || !on {
+		return false
+	}
+	for _, r := range s.cutRefs(ctx, change.BaseBranch) {
+		if on, err := s.git.IsAncestor(ctx, latest.BaseSHA, r.ref); err != nil || on {
+			return false
+		}
+	}
+	return true
+}
+
 // NewWork is the commits a closed branch change's branch has of its own that the change never
 // had, as work started on the branch after it merged, and the branch's head: a new change's to
 // review.
@@ -728,7 +774,8 @@ func (s *Service) SetBase(ctx context.Context, change store.Change, base string)
 	if err != nil {
 		return fail(err)
 	}
-	return s.Sync(ctx, change)
+	// The last revision's base may not be on the new one, which is no rewrite of it.
+	return s.syncing(ctx, change, false)
 }
 
 // moveBase records a branch change's base moving to base, how it did.
