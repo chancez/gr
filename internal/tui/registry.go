@@ -755,7 +755,12 @@ var (
 var (
 	actComposeSave = &interact.Action[*model, composeSubject]{
 		Title: "save",
-		Run:   func(m *model, _ composeSubject) tea.Cmd { _, c := m.saveCompose(); return c },
+		Run:   func(m *model, _ composeSubject) tea.Cmd { _, c := m.saveCompose(false); return c },
+	}
+	actComposePublish = &interact.Action[*model, composeSubject]{
+		Title:   "comment now",
+		Applies: func(m *model, _ composeSubject) bool { return m.compose.kind == composeThread },
+		Run:     func(m *model, _ composeSubject) tea.Cmd { _, c := m.saveCompose(true); return c },
 	}
 	actComposeEditor = &interact.Action[*model, composeSubject]{
 		Title: "open $EDITOR",
@@ -912,7 +917,7 @@ func init() {
 		actNewTab, actCloseTab, actNextTab, actPrevTab, actTabRight, actTabLeft}, actGoTab[:]...)...)
 
 	composeBoxKind = interact.NewKind(func(composeSubject) string { return "Comment" },
-		actComposeSave, actComposeEditor, actComposeClose)
+		actComposeSave, actComposePublish, actComposeEditor, actComposeClose)
 	closingKind = interact.NewKind(func(composeSubject) string { return "Unsaved comment" },
 		actComposeSave, actClosingDiscard, actClosingKeep)
 	verdictKind = interact.NewKind(func(verdictSubject) string { return "Submit" },
@@ -1073,6 +1078,7 @@ func init() {
 	}
 
 	composeBoxKind.Bind(actComposeSave, "ctrl+s", "save", "ctrl+s")
+	composeBoxKind.Bind(actComposePublish, "alt+s", "comment now, outside the draft review", "alt+s")
 	composeBoxKind.Bind(actComposeEditor, "ctrl+e", "open $EDITOR", "ctrl+e")
 	composeBoxKind.Bind(actComposeClose, "esc", "close, asking if unsaved", "esc")
 	closingKind.Bind(actComposeSave, "s", "save it", "s")

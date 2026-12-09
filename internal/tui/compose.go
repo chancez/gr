@@ -479,13 +479,18 @@ func (m *model) composeLines(width int) []string {
 	if m.compose.vim != nil {
 		title = append(title, look.Default("  "), look.Mode(m.compose.vim.ModeLabel()))
 	}
-	buttons := m.controls("box", modeCompose, theComposer.Target(composeSubject{}),
+	cs := []control{
 		button(actComposeSave, look.GlyphSave, "Save"),
+		button(actComposePublish, look.GlyphComment, "Comment now"),
 		button(actComposeClose, look.GlyphCancel, "Cancel"),
-		button(actComposeEditor, look.GlyphEditor, "$EDITOR"))
+	}
+	if !m.compose.closing {
+		cs = append(cs, button(actComposeEditor, look.GlyphEditor, "$EDITOR"))
+	}
+	buttons := m.controls("box", modeCompose, theComposer.Target(composeSubject{}), cs...)
 	if m.compose.closing {
-		// The unsaved comment prompt follows the buttons, which stay put under the mouse that
-		// pressed cancel.
+		// The unsaved comment prompt takes the place of $EDITOR, after the buttons, which stay put
+		// under the mouse that pressed cancel.
 		buttons = append(append(buttons, look.Default("  "), look.Warning("Unsaved:")),
 			m.controls("closing", modeCompose, theClosing.Target(composeSubject{}),
 				button(actClosingDiscard, look.GlyphDelete, "Discard"),
@@ -574,7 +579,9 @@ func (m *model) closeOrAsk() {
 	m.compose.closing = true
 }
 
-func (m *model) saveCompose() (tea.Model, tea.Cmd) {
+// saveCompose saves the comment box. With publish, a new thread is published now, as a single
+// comment, rather than added to the draft review.
+func (m *model) saveCompose(publish bool) (tea.Model, tea.Cmd) {
 	c := m.compose
 	body := strings.TrimSpace(c.area.Value())
 	if body == "" && c.kind != composeSubmit {
@@ -592,8 +599,11 @@ func (m *model) saveCompose() (tea.Model, tea.Cmd) {
 	return m, func() tea.Msg {
 		switch c.kind {
 		case composeThread:
-			c.thread.Body = body
+			c.thread.Body, c.thread.Publish = body, publish
 			t, err := svc.StartThread(ctx, change, c.thread)
+			if publish {
+				return opMsg{status: fmt.Sprintf("thread #%d published", t.Seq), err: err}
+			}
 			return opMsg{status: fmt.Sprintf("draft thread #%d added; S to submit", t.Seq), err: err}
 		case composeReply:
 			_, err := svc.Reply(ctx, change, c.threadID, body, false)

@@ -116,7 +116,8 @@ every review, its summary, and its threads with the code they are on. `?` lists 
 | `ctrl+w`, `ctrl+pgdn` `ctrl+pgup`, `alt+1`..`9` | close the tab, next or previous tab, go to a tab |
 | `ctrl+shift+pgdn` `ctrl+shift+pgup` | move the tab right or left; drag a tab's label to move it, and click its `x` to close it |
 
-Comments are Markdown. `ctrl+e` writes one in `$EDITOR`. In the comment box, a click places the
+Comments are Markdown. `ctrl+e` writes one in `$EDITOR`. `ctrl+s` adds a new thread to your draft
+review; `alt+s` publishes it now, as a single comment, as GitHub's "Add single comment". In the comment box, a click places the
 cursor and a drag selects, as shift with the arrows does; `ctrl+shift+c` copies the selection.
 In a diff, dragging over code or a commit message selects its text, the code alone: letting go copies it to the
 clipboard, through the terminal, and selects its lines, so `c` comments on them. Its menu searches

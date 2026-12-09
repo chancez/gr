@@ -15,6 +15,7 @@ import (
 	"github.com/chancez/gr/internal/anchor"
 	"github.com/chancez/gr/internal/gittest"
 	"github.com/chancez/gr/internal/review"
+	"github.com/chancez/gr/internal/store"
 )
 
 // esc with unsaved text asks before closing: s saves, d discards, and esc keeps editing.
@@ -72,6 +73,61 @@ func TestEscAsksBeforeLosingAComment(t *testing.T) {
 
 // The comment box opens under what it comments on, as GitHub's: the sidebar and the lines above
 // it stay where they were, and it stays under its line when the rows are built again.
+// alt+s and the Comment now button publish a new thread at once, each in a review of its own, and
+// leave the draft alone. A reply, published anyway, offers neither.
+func TestCommentNow(t *testing.T) {
+	e := newTUIEnv(t)
+	e.openNav("say hello")
+	e.cursorTo(func(r row) bool { return addedLine(r) && r.file == 1 })
+	e.press("c")
+	e.typeText("in the draft")
+	e.pressRun("ctrl+s")
+
+	e.press("C")
+	e.typeText("by key")
+	e.pressRun("alt+s")
+	e.openNav("Overview")
+	e.press("c")
+	e.typeText("by click")
+	e.click("box", "comment now")
+
+	agent, err := review.Open(t.Context(), e.store, e.svc.Git(), store.Author{Name: "agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	threads, err := agent.Threads(t.Context(), e.chg, review.ThreadFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bodies []string
+	for _, th := range threads {
+		bodies = append(bodies, th.Comments[0].Body)
+	}
+	if want := []string{"by key", "by click"}; !reflect.DeepEqual(bodies, want) {
+		t.Errorf("agent sees %q, want %q", bodies, want)
+	}
+	reviews, err := e.svc.Reviews(t.Context(), e.chg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range reviews {
+		got = append(got, fmt.Sprintf("%d %s %s", r.Seq, r.State, r.Verdict))
+	}
+	if want := []string{"1 draft ", "2 submitted comment", "3 submitted comment"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("reviews = %q, want %q", got, want)
+	}
+
+	e.cursorTo(func(r row) bool { return r.kind == rowThread && !r.collapsed })
+	e.press("r")
+	if e.m.compose.kind != composeReply {
+		t.Fatalf("r opened kind %d, want a reply", e.m.compose.kind)
+	}
+	if got, want := e.shownControls("box"), []string{"save", "close, asking if unsaved", "open $EDITOR"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("reply box controls = %q, want %q", got, want)
+	}
+}
+
 func TestCommentBoxOpensInline(t *testing.T) {
 	e := goldenEnv(t)
 	e.openNav("say hello")
