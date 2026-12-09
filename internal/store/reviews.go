@@ -16,18 +16,31 @@ func scanReview(row interface{ Scan(...any) error }) (Review, error) {
 
 // CreateReview starts a draft review.
 func (q queries) CreateReview(ctx context.Context, changeID, revisionID string, author Author) (Review, error) {
-	seq, err := q.nextSeq(ctx, "reviews", "change_id", changeID)
+	return q.insertReview(ctx, Review{ChangeID: changeID, RevisionID: revisionID, Author: author, State: ReviewDraft})
+}
+
+// CreateSubmittedReview creates a review already submitted with verdict and no summary, beside any
+// draft the author has, for a comment published on its own.
+func (q queries) CreateSubmittedReview(ctx context.Context, changeID, revisionID string, author Author, verdict Verdict) (Review, error) {
+	return q.insertReview(ctx, Review{ChangeID: changeID, RevisionID: revisionID, Author: author, State: ReviewSubmitted,
+		Verdict: verdict})
+}
+
+func (q queries) insertReview(ctx context.Context, r Review) (Review, error) {
+	seq, err := q.nextSeq(ctx, "reviews", "change_id", r.ChangeID)
 	if err != nil {
 		return Review{}, err
 	}
 	now := q.now()
-	r := Review{
-		ID: newID(), ChangeID: changeID, RevisionID: revisionID, Seq: seq, Author: author,
-		State: ReviewDraft, CreatedAt: now, UpdatedAt: now,
+	r.ID, r.Seq, r.CreatedAt, r.UpdatedAt = newID(), seq, now, now
+	var submitted any
+	if r.State == ReviewSubmitted {
+		r.SubmittedAt = now
+		submitted = formatTime(now)
 	}
 	_, err = q.q.ExecContext(ctx, `INSERT INTO reviews (`+reviewColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.ID, r.ChangeID, r.RevisionID, r.Seq, r.Author.Name, r.Author.Email, r.State, r.Verdict, r.Body,
-		formatTime(now), formatTime(now), nil)
+		formatTime(now), formatTime(now), submitted)
 	if err != nil {
 		return Review{}, fmt.Errorf("create review: %w", err)
 	}

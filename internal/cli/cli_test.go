@@ -161,6 +161,33 @@ func TestDeleteCommands(t *testing.T) {
 	}
 }
 
+func TestCommentPublish(t *testing.T) {
+	e := newCLIEnv(t)
+	e.repo.Commit("root")
+	e.repo.Git("checkout", "-q", "-b", "feature")
+	e.repo.Commit("one")
+	human := "Human <h@example.com>"
+	e.run(human, "comment", "-m", "in the draft")
+	e.run(human, "comment", "--publish", "-m", "now")
+
+	var got []threadJSON
+	if err := json.Unmarshal([]byte(e.run("Agent", "threads", "--json")), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := []threadJSON{{
+		Ref: "2", Seq: 2, Change: 1, State: "open", Review: 2,
+		Location: locationJSON{Scope: "change", Revision: 1},
+		Comments: []commentJSON{{Author: authorJSON{Name: "Human", Email: "h@example.com"}, Body: "now"}},
+	}}
+	ignore := cmp.Options{
+		cmpopts.IgnoreFields(threadJSON{}, "ID"),
+		cmpopts.IgnoreFields(commentJSON{}, "ID", "CreatedAt", "UpdatedAt"),
+	}
+	if diff := cmp.Diff(want, got, ignore); diff != "" {
+		t.Errorf("agent's threads mismatch (-want +got):\n%s", diff)
+	}
+}
+
 func TestChangeListAndMerged(t *testing.T) {
 	e := newCLIEnv(t)
 	e.repo.Commit("root")

@@ -236,10 +236,13 @@ func (a *app) commentCommand() *cobra.Command {
 	var cf changeFlags
 	var bf bodyFlags
 	var commit, path, lines, side string
+	var publish bool
 	cmd := &cobra.Command{
 		Use:   "comment [target]",
 		Short: "Start a thread in your draft review",
-		Long: `Start a thread in your draft review. Submit the review to publish it.
+		Long: `Start a thread in your draft review. Submit the review to publish it. With --publish the
+thread is published now, in a review of its own with the comment verdict, and the draft is left
+as it is.
 
 With --commit the thread is on that commit, and --path and --line narrow it to a file and lines.
 The commit message is the path ` + review.CommitMsgPath + `. Without --commit, --path puts the
@@ -252,7 +255,7 @@ thread on the change's whole diff. With neither, it is a top-level comment on th
 			if err != nil {
 				return err
 			}
-			nt := review.NewThread{Commit: commit, Path: path, Side: anchor.Side(side)}
+			nt := review.NewThread{Commit: commit, Path: path, Side: anchor.Side(side), Publish: publish}
 			switch {
 			case commit != "":
 				nt.Scope = store.ScopeCommit
@@ -280,6 +283,10 @@ thread on the change's whole diff. With neither, it is a top-level comment on th
 				}
 				return a.printJSON(out)
 			}
+			if publish {
+				fmt.Fprintf(a.stderr, "published thread #%d on change #%d\n", t.Seq, change.Seq)
+				return nil
+			}
 			fmt.Fprintf(a.stderr, "started draft thread #%d on change #%d; submit with gr submit\n", t.Seq, change.Seq)
 			return nil
 		},
@@ -290,6 +297,7 @@ thread on the change's whole diff. With neither, it is a top-level comment on th
 	cmd.Flags().StringVarP(&path, "path", "p", "", "file to comment on, or "+review.CommitMsgPath)
 	cmd.Flags().StringVarP(&lines, "line", "l", "", "line N or range N-M")
 	cmd.Flags().StringVar(&side, "side", "new", "side of the diff: old or new")
+	cmd.Flags().BoolVar(&publish, "publish", false, "publish the thread now instead of adding it to your draft review")
 	cmd.RegisterFlagCompletionFunc("side", cobra.FixedCompletions([]cobra.Completion{"old", "new"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd
 }

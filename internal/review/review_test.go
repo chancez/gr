@@ -457,6 +457,69 @@ func TestInterdiffExcludesBase(t *testing.T) {
 	}
 }
 
+func TestPublishThread(t *testing.T) {
+	e := newEnv(t)
+	e.repo.Write("a.go", gittest.Lines(gittest.Numbered(10)...))
+	e.repo.Commit("root")
+	e.repo.Git("checkout", "-q", "-b", "feature")
+	lines := gittest.Numbered(10)
+	lines[4] = "changed 5"
+	e.repo.Write("a.go", gittest.Lines(lines...))
+	e.repo.Commit("change line 5")
+	h := e.service(human)
+	a := e.service(agent)
+	ctx := t.Context()
+	change, _ := e.ensure(h, "")
+
+	if _, err := h.StartThread(ctx, change, review.NewThread{Scope: store.ScopeChange, Body: "later"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.StartThread(ctx, change, review.NewThread{
+		Scope: store.ScopeDiff, Path: "a.go", StartLine: 5, Body: "now", Publish: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The agent sees the published thread at once, and not the draft.
+	got, err := a.Threads(ctx, change, review.ThreadFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []review.ThreadView{{
+		Thread: store.Thread{
+			Seq: 2, State: store.ThreadOpen,
+			Location: store.Location{
+				Scope: store.ScopeDiff,
+				Anchor: anchor.Anchor{
+					Path: "a.go", Side: anchor.SideNew, StartLine: 5, EndLine: 5, Lines: []string{"changed 5"},
+					Before: []string{"line 2", "line 3", "line 4"}, After: []string{"line 6", "line 7", "line 8"},
+				},
+			},
+		},
+		Comments: []store.Comment{{Author: human, Body: "now"}},
+	}}
+	if diff := cmp.Diff(want, got, ignoreGenerated); diff != "" {
+		t.Errorf("Threads mismatch (-want +got):\n%s", diff)
+	}
+
+	// It is a review of its own, submitted with the comment verdict, beside the draft.
+	reviews, err := h.Reviews(ctx, change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantReviews := []store.Review{
+		{Seq: 1, Author: human, State: store.ReviewDraft},
+		{Seq: 2, Author: human, State: store.ReviewSubmitted, Verdict: store.VerdictComment},
+	}
+	ignoreReview := cmpopts.IgnoreFields(store.Review{}, "ID", "ChangeID", "RevisionID", "CreatedAt", "UpdatedAt", "SubmittedAt")
+	if diff := cmp.Diff(wantReviews, reviews, ignoreReview); diff != "" {
+		t.Errorf("Reviews mismatch (-want +got):\n%s", diff)
+	}
+	if reviews[1].SubmittedAt.IsZero() {
+		t.Error("published review has no submitted time")
+	}
+}
+
 func TestDeleteDraftThread(t *testing.T) {
 	e := newEnv(t)
 	e.repo.Commit("root")

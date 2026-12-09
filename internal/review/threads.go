@@ -28,6 +28,9 @@ type NewThread struct {
 	StartLine int
 	EndLine   int
 	Body      string
+	// Publish publishes the thread now, in a review of its own with the comment verdict, rather
+	// than adding it to the author's draft review.
+	Publish bool
 }
 
 // ThreadView is a thread with the comments the viewer can see.
@@ -36,7 +39,8 @@ type ThreadView struct {
 	Comments []store.Comment
 }
 
-// StartThread starts a thread in the author's draft review on the change's latest revision.
+// StartThread starts a thread in the author's draft review on the change's latest revision, or
+// with Publish, publishes it in a review of its own.
 func (s *Service) StartThread(ctx context.Context, change store.Change, nt NewThread) (ThreadView, error) {
 	if strings.TrimSpace(nt.Body) == "" {
 		return ThreadView{}, errors.New("comment body is empty")
@@ -75,7 +79,12 @@ func (s *Service) startThread(ctx context.Context, change store.Change, nt NewTh
 		if latest.ID != rev.ID {
 			return errStale
 		}
-		review, err := s.draft(ctx, tx, change, rev)
+		var review store.Review
+		if nt.Publish {
+			review, err = tx.CreateSubmittedReview(ctx, change.ID, rev.ID, s.author, store.VerdictComment)
+		} else {
+			review, err = s.draft(ctx, tx, change, rev)
+		}
 		if err != nil {
 			return err
 		}

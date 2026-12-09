@@ -30,7 +30,8 @@ States: draft, submitted. A change has many reviews.
 the change. States: open, addressed, resolved. Outdated is tracked separately.
 
 **Comment**: one message in a thread. Markdown. Draft until its review is submitted, except replies
-to existing threads, which may be published directly.
+to existing threads, which may be published directly. A new thread may also be published directly,
+as a single comment: a review of its own, submitted with the comment verdict.
 
 **Anchor**: where a thread points: a commit or the change's whole diff, a path, a side (old or new),
 a line range, and the content and context of those lines.
