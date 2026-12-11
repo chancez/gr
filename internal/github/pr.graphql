@@ -1,0 +1,32 @@
+query($owner: String!, $name: String!, $number: Int!) {
+  viewer { login }
+  repository(owner: $owner, name: $name) {
+    owner { login }
+    name
+    pullRequest(number: $number) {
+      number url title state baseRefName headRefName baseRefOid headRefOid
+      reviews(first: 100) {
+        pageInfo { hasNextPage }
+        nodes { id author { login __typename } state body submittedAt commit { oid } }
+      }
+      reviewThreads(first: 100) {
+        pageInfo { hasNextPage }
+        nodes {
+          id isResolved resolvedBy { login }
+          path diffSide line startLine originalLine originalStartLine subjectType
+          comments(first: 100) {
+            pageInfo { hasNextPage }
+            nodes {
+              id author { login __typename } body createdAt diffHunk originalCommit { oid }
+              pullRequestReview { id }
+            }
+          }
+        }
+      }
+      comments(first: 100) {
+        pageInfo { hasNextPage }
+        nodes { id author { login __typename } body createdAt }
+      }
+    }
+  }
+}

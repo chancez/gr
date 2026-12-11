@@ -1,0 +1,92 @@
+{
+  "data": {
+    "viewer": {"login": "carol"},
+    "repository": {
+      "owner": {"login": "acme"},
+      "name": "widgets",
+      "pullRequest": {
+        "number": 7,
+        "url": "https://github.com/acme/widgets/pull/7",
+        "title": "Change line 5",
+        "state": "OPEN",
+        "baseRefName": "main",
+        "headRefName": "feature",
+        "baseRefOid": "1111111111111111111111111111111111111111",
+        "headRefOid": "2222222222222222222222222222222222222222",
+        "reviews": {
+          "pageInfo": {"hasNextPage": false},
+          "nodes": [
+            {"id": "PRR_alice", "author": {"login": "alice"}, "state": "CHANGES_REQUESTED", "body": "Needs work.", "submittedAt": "2026-01-02T10:00:00Z", "commit": {"oid": "2222222222222222222222222222222222222222"}},
+            {"id": "PRR_carol", "author": {"login": "carol"}, "state": "COMMENTED", "body": "", "submittedAt": "2026-01-02T11:00:00Z", "commit": {"oid": "2222222222222222222222222222222222222222"}},
+            {"id": "PRR_bob", "author": {"login": "bob"}, "state": "APPROVED", "body": "", "submittedAt": "2026-01-02T12:00:00Z", "commit": {"oid": "2222222222222222222222222222222222222222"}},
+            {"id": "PRR_pending", "author": {"login": "carol"}, "state": "PENDING", "body": "", "submittedAt": null, "commit": {"oid": "2222222222222222222222222222222222222222"}}
+          ]
+        },
+        "reviewThreads": {
+          "pageInfo": {"hasNextPage": false},
+          "nodes": [
+            {
+              "id": "PRRT_line", "isResolved": true, "resolvedBy": {"login": "alice"},
+              "path": "a.go", "diffSide": "RIGHT", "line": 5, "startLine": null, "originalLine": 5, "originalStartLine": null, "subjectType": "LINE",
+              "comments": {
+                "pageInfo": {"hasNextPage": false},
+                "nodes": [
+                  {"id": "PRRC_why", "author": {"login": "alice"}, "body": "Why change this?", "createdAt": "2026-01-02T09:58:00Z", "diffHunk": "@@ -2,7 +2,7 @@\n line 2\n line 3\n line 4\n-line 5\n+changed 5", "originalCommit": {"oid": "2222222222222222222222222222222222222222"}, "pullRequestReview": {"id": "PRR_alice"}},
+                  {"id": "PRRC_because", "author": {"login": "carol"}, "body": "To fix the bug.", "createdAt": "2026-01-02T11:00:00Z", "diffHunk": "@@ -2,7 +2,7 @@\n line 2\n line 3\n line 4\n-line 5\n+changed 5", "originalCommit": {"oid": "2222222222222222222222222222222222222222"}, "pullRequestReview": {"id": "PRR_carol"}},
+                  {"id": "PRRC_draft", "author": {"login": "carol"}, "body": "Not sent yet.", "createdAt": "2026-01-02T13:00:00Z", "diffHunk": "@@ -2,7 +2,7 @@\n line 2\n line 3\n line 4\n-line 5\n+changed 5", "originalCommit": {"oid": "2222222222222222222222222222222222222222"}, "pullRequestReview": {"id": "PRR_pending"}}
+                ]
+              }
+            },
+            {
+              "id": "PRRT_file", "isResolved": false, "resolvedBy": null,
+              "path": "b.go", "diffSide": "RIGHT", "line": null, "startLine": null, "originalLine": null, "originalStartLine": null, "subjectType": "FILE",
+              "comments": {
+                "pageInfo": {"hasNextPage": false},
+                "nodes": [
+                  {"id": "PRRC_file", "author": {"login": "alice"}, "body": "Is this file needed?", "createdAt": "2026-01-02T09:59:00Z", "diffHunk": "@@ -0,0 +1,3 @@\n+b 1\n+b 2\n+b 3", "originalCommit": {"oid": "2222222222222222222222222222222222222222"}, "pullRequestReview": {"id": "PRR_alice"}}
+                ]
+              }
+            },
+            {
+              "id": "PRRT_gone", "isResolved": false, "resolvedBy": null,
+              "path": "a.go", "diffSide": "RIGHT", "line": null, "startLine": null, "originalLine": 5, "originalStartLine": null, "subjectType": "LINE",
+              "comments": {
+                "pageInfo": {"hasNextPage": false},
+                "nodes": [
+                  {"id": "PRRC_typo", "author": {"login": "alice"}, "body": "Typo.", "createdAt": "2026-01-02T09:57:00Z", "diffHunk": "@@ -2,7 +2,7 @@\n line 2\n line 3\n line 4\n-line 5\n+chnaged 5", "originalCommit": {"oid": "3333333333333333333333333333333333333333"}, "pullRequestReview": {"id": "PRR_alice"}}
+                ]
+              }
+            },
+            {
+              "id": "PRRT_mapped", "isResolved": false, "resolvedBy": null,
+              "path": "b.go", "diffSide": "RIGHT", "line": 2, "startLine": 1, "originalLine": 3, "originalStartLine": 1, "subjectType": "LINE",
+              "comments": {
+                "pageInfo": {"hasNextPage": false},
+                "nodes": [
+                  {"id": "PRRC_split", "author": {"login": "alice"}, "body": "Split this up.", "createdAt": "2026-01-02T09:59:30Z", "diffHunk": "@@ -0,0 +1,3 @@\n+x 1\n+x 2\n+x 3", "originalCommit": {"oid": "3333333333333333333333333333333333333333"}, "pullRequestReview": {"id": "PRR_alice"}}
+                ]
+              }
+            },
+            {
+              "id": "PRRT_left", "isResolved": false, "resolvedBy": null,
+              "path": "a.go", "diffSide": "LEFT", "line": 5, "startLine": null, "originalLine": 5, "originalStartLine": null, "subjectType": "LINE",
+              "comments": {
+                "pageInfo": {"hasNextPage": false},
+                "nodes": [
+                  {"id": "PRRC_old", "author": {"login": "bob"}, "body": "The old line was fine too.", "createdAt": "2026-01-02T12:00:00Z", "diffHunk": "@@ -2,7 +2,7 @@\n line 2\n line 3\n line 4\n-line 5", "originalCommit": {"oid": "2222222222222222222222222222222222222222"}, "pullRequestReview": {"id": "PRR_bob"}}
+                ]
+              }
+            }
+          ]
+        },
+        "comments": {
+          "pageInfo": {"hasNextPage": false},
+          "nodes": [
+            {"id": "IC_ready", "author": {"login": "carol"}, "body": "Ready for another look.", "createdAt": "2026-01-02T11:30:00Z"},
+            {"id": "IC_ghost", "author": null, "body": "From a deleted account.", "createdAt": "2026-01-02T11:45:00Z"}
+          ]
+        }
+      }
+    }
+  }
+}
