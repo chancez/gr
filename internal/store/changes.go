@@ -26,13 +26,18 @@ func (q queries) UpsertRepo(ctx context.Context, rootSHA, path string) (Repo, er
 	}
 	now := q.now()
 	repo = Repo{ID: newID(), RootSHA: rootSHA, LastPath: path, CreatedAt: now, UpdatedAt: now}
-	_, err = q.q.ExecContext(ctx,
-		`INSERT INTO repos (id, root_sha, last_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+	// Another process may have created it since: theirs is the repo.
+	res, err := q.q.ExecContext(ctx,
+		`INSERT INTO repos (id, root_sha, last_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (root_sha) DO NOTHING`,
 		repo.ID, repo.RootSHA, repo.LastPath, formatTime(now), formatTime(now))
 	if err != nil {
 		return Repo{}, fmt.Errorf("create repo: %w", err)
 	}
-	return repo, nil
+	if n, err := res.RowsAffected(); err != nil || n == 1 {
+		return repo, err
+	}
+	return q.repoByRoot(ctx, rootSHA)
 }
 
 func (q queries) repoByRoot(ctx context.Context, rootSHA string) (Repo, error) {

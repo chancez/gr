@@ -2,7 +2,9 @@ package store_test
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -59,6 +61,49 @@ func setup(t *testing.T, s *store.Store) fixture {
 		t.Fatal(err)
 	}
 	return f
+}
+
+// Processes that open a repo the database has not seen race to create it: each finds no row, then
+// inserts one. Every one gets the same repo.
+func TestRepoUpsertRace(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "gr.db")
+	const n = 8
+	stores := make([]*store.Store, n)
+	for i := range stores {
+		s, err := store.Open(ctx, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { s.Close() })
+		stores[i] = s
+	}
+	for round := range 20 {
+		root := fmt.Sprintf("root%d", round)
+		ids := make([]string, n)
+		errs := make([]error, n)
+		var start, done sync.WaitGroup
+		start.Add(1)
+		for i, s := range stores {
+			done.Go(func() {
+				start.Wait()
+				repo, err := s.UpsertRepo(ctx, root, "/src/repo")
+				ids[i], errs[i] = repo.ID, err
+			})
+		}
+		start.Done()
+		done.Wait()
+		want := make([]string, n)
+		for i := range want {
+			want[i] = ids[0]
+		}
+		if diff := cmp.Diff(make([]error, n), errs, cmpopts.EquateErrors()); diff != "" {
+			t.Fatalf("round %d: UpsertRepo errors (-want +got):\n%s", round, diff)
+		}
+		if diff := cmp.Diff(want, ids); diff != "" {
+			t.Fatalf("round %d: repo ids (-want +got):\n%s", round, diff)
+		}
+	}
 }
 
 func TestRepoUpsert(t *testing.T) {
