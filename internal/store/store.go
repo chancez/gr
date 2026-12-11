@@ -14,7 +14,8 @@ import (
 	"time"
 	"uuid"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // ErrNotFound is returned when a looked up row does not exist.
@@ -61,9 +62,11 @@ func Open(ctx context.Context, path string, opts ...Option) (*Store, error) {
 		return nil, err
 	}
 	dsn := path + "?" + strings.Join([]string{
+		// First, as the driver sets them in order: switching a new database to WAL takes an
+		// exclusive lock, which other processes opening it at once must wait for.
+		"_pragma=busy_timeout(5000)",
 		// WAL so the TUI and agents can read while another process writes.
 		"_pragma=journal_mode(wal)",
-		"_pragma=busy_timeout(5000)",
 		"_pragma=foreign_keys(on)",
 		// Take the write lock at BEGIN. A deferred transaction upgrading from read to write can fail
 		// with SQLITE_BUSY regardless of busy_timeout.
@@ -103,9 +106,35 @@ func ensureDir(dir string) error {
 	return nil
 }
 
-// migrate applies pending migrations. A database already up to date is not written to, because a
-// write bumps data_version and wakes every TUI watching it.
+// setupWait is how long Open retries while other processes set up a new database.
+const setupWait = 5 * time.Second
+
+// migrate applies pending migrations, retrying while the database is busy. Processes opening a new
+// database at once can get SQLITE_BUSY at once, without waiting on busy_timeout, while one of
+// them switches it to WAL.
 func (s *Store) migrate(ctx context.Context) error {
+	deadline := time.Now().Add(setupWait)
+	for {
+		err := s.migrateOnce(ctx)
+		if err == nil || !isBusy(err) || time.Now().After(deadline) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+func isBusy(err error) bool {
+	var e *sqlite.Error
+	return errors.As(err, &e) && e.Code()&0xff == sqlite3.SQLITE_BUSY
+}
+
+// migrateOnce applies pending migrations. A database already up to date is not written to, because
+// a write bumps data_version and wakes every TUI watching it.
+func (s *Store) migrateOnce(ctx context.Context) error {
 	var current int
 	if err := s.db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&current); err != nil {
 		return fmt.Errorf("read schema version: %w", err)

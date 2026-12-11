@@ -3,7 +3,10 @@ package store_test
 import (
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -61,6 +64,46 @@ func setup(t *testing.T, s *store.Store) fixture {
 		t.Fatal(err)
 	}
 	return f
+}
+
+// Processes that open a new database at once all switch it to WAL, which takes an exclusive lock:
+// each waits for the others rather than failing. Goroutines share the driver's locks, so these
+// are processes: this test binary again, opening GR_TEST_OPEN.
+func TestOpenRace(t *testing.T) {
+	if path := os.Getenv("GR_TEST_OPEN"); path != "" {
+		// Every process opens it at the same moment.
+		at, err := strconv.ParseInt(os.Getenv("GR_TEST_OPEN_AT"), 10, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Until(time.Unix(0, at)))
+		s, err := store.Open(t.Context(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Close()
+		return
+	}
+	const n = 8
+	for round := range 5 {
+		path := filepath.Join(t.TempDir(), fmt.Sprintf("gr%d.db", round))
+		outs := make([]string, n)
+		at := strconv.FormatInt(time.Now().Add(500*time.Millisecond).UnixNano(), 10)
+		var done sync.WaitGroup
+		for i := range n {
+			done.Go(func() {
+				cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestOpenRace$")
+				cmd.Env = append(os.Environ(), "GR_TEST_OPEN="+path, "GR_TEST_OPEN_AT="+at)
+				if out, err := cmd.CombinedOutput(); err != nil {
+					outs[i] = string(out)
+				}
+			})
+		}
+		done.Wait()
+		if diff := cmp.Diff(make([]string, n), outs); diff != "" {
+			t.Fatalf("round %d: processes failed (-want +got):\n%s", round, diff)
+		}
+	}
 }
 
 // Processes that open a repo the database has not seen race to create it: each finds no row, then
