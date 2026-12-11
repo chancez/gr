@@ -335,6 +335,10 @@ func (a *app) resolveChange(ctx context.Context, f changeFlags, spec string) (*r
 		return nil, store.Change{}, store.Revision{}, err
 	}
 	if a.sync {
+		// What skipped GitHub authors wrote goes as the config is now, not at the next pull.
+		if _, err := svc.PruneGitHub(ctx, c); err != nil {
+			return nil, store.Change{}, store.Revision{}, err
+		}
 		emptied, err := svc.Emptied(ctx, c, rev)
 		if err != nil {
 			return nil, store.Change{}, store.Revision{}, err

@@ -143,6 +143,12 @@ their lines by content, and are outdated when the lines are gone. Nothing is sen
 
 `--save FILE` keeps what GitHub returned, and `--from-file FILE` pulls from it instead of GitHub.
 
+`github.skip_authors` in the [config](#config) leaves out logins, such as CI bots, and what was
+pulled of theirs goes the next time the change is opened or pulled. A repository's config sets the whole list over the user's.
+
+In the TUI, the change's menu, in the overview or the palette, pulls, and links a pull request by
+number or URL. The overview shows the linked pull request, with a link to pull again.
+
 ## Config
 
 Settings live in `$XDG_CONFIG_HOME/gr/config.toml`, by default `~/.config/gr/config.toml`, or
@@ -166,6 +172,9 @@ vim = true             # vim's modes in the comment box and the search and filte
 
 [git]
 timeout = "2m"         # how long one git command may run before it is killed; "0s" for no limit; default 1m
+
+[github]
+skip_authors = ["*[bot]", "codecov"]  # logins gr github pull leaves out, and removes once pulled; * is the only wildcard
 ```
 
 ## Ignore files

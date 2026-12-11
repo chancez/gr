@@ -131,6 +131,9 @@ func load(ctx context.Context, svc *review.Service, changeID string, opts *diffO
 	if change.Kind == store.KindBranch {
 		tips = svc.Tips(ctx, change)
 	}
+	if _, err := svc.PruneGitHub(ctx, change); err != nil {
+		return nil, err
+	}
 	change, rev, err := svc.Sync(ctx, change)
 	if err != nil {
 		return nil, err

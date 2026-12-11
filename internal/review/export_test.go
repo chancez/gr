@@ -8,3 +8,6 @@ func (s *Service) SetBeforeThreadWrite(f func()) { s.beforeThreadWrite = f }
 
 // Files are where git keeps the refs read for t.
 func (t Tips) Files() []string { return t.files }
+
+// MatchLogin is matchLogin, for its cases.
+var MatchLogin = matchLogin

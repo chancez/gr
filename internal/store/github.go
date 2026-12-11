@@ -117,3 +117,27 @@ func (q queries) LinkGitHubComment(ctx context.Context, changeID, nodeID, commen
 		commentID, changeID, nodeID)
 	return err
 }
+
+// GitHubReviews returns a change's reviews pulled from GitHub: its reviews, and those holding its
+// comments on the pull request as a whole.
+func (q queries) GitHubReviews(ctx context.Context, changeID string) ([]Review, error) {
+	rows, err := q.q.QueryContext(ctx, `SELECT `+reviewColumns+` FROM reviews WHERE id IN (
+			SELECT review_id FROM github_reviews WHERE change_id = ?
+			UNION
+			SELECT t.review_id FROM github_comments g JOIN comments c ON c.id = g.comment_id
+				JOIN threads t ON t.id = c.thread_id WHERE g.change_id = ?)
+		ORDER BY seq`, changeID, changeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var reviews []Review
+	for rows.Next() {
+		r, err := scanReview(rows)
+		if err != nil {
+			return nil, err
+		}
+		reviews = append(reviews, r)
+	}
+	return reviews, rows.Err()
+}

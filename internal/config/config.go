@@ -20,6 +20,15 @@ type Config struct {
 	Diff   Diff   `toml:"diff"`
 	Editor Editor `toml:"editor"`
 	Git    Git    `toml:"git"`
+	GitHub GitHub `toml:"github"`
+}
+
+// GitHub is what gr github pull brings in.
+type GitHub struct {
+	// SkipAuthors are the logins whose reviews and comments are not pulled, and are removed when
+	// the change is opened if they were. A * matches any run of characters and nothing else is
+	// special, so "*[bot]" is every bot. Case does not matter, as on GitHub.
+	SkipAuthors []string `toml:"skip_authors"`
 }
 
 // Git is how gr runs git.

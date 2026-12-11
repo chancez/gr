@@ -2,6 +2,7 @@ package review_test
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -242,4 +243,106 @@ func threadID(t *testing.T, s *review.Service, change store.Change, ref string) 
 		t.Fatal(err)
 	}
 	return v.ID
+}
+
+func TestMatchLogin(t *testing.T) {
+	for _, tc := range []struct {
+		pattern, login string
+		want           bool
+	}{
+		{"*[bot]", "github-actions[bot]", true},
+		{"*[bot]", "robot", false},
+		{"Dependabot*", "dependabot[bot]", true},
+		{"*bot*", "my-bot-1", true},
+		{"alice", "ALICE", true},
+		{"alice", "alice2", false},
+		{"a*a", "a", false},
+		{"a*b*c", "aXbYc", true},
+		{"a*b*c", "aXcYb", false},
+	} {
+		if got := review.MatchLogin(tc.pattern, tc.login); got != tc.want {
+			t.Errorf("MatchLogin(%q, %q) = %v, want %v", tc.pattern, tc.login, got, tc.want)
+		}
+	}
+}
+
+// An author the config skips is not pulled, and what was pulled of theirs is removed, to come back
+// once they are not skipped.
+func TestPullGitHubSkipsAuthors(t *testing.T) {
+	e := newEnv(t)
+	e.repo.Write("a.go", gittest.Lines(gittest.Numbered(10)...))
+	e.repo.Commit("root")
+	e.repo.Git("checkout", "-q", "-b", "feature")
+	e.repo.Write("a.go", gittest.Lines(append(gittest.Numbered(4), "changed 5")...))
+	e.repo.Commit("change line 5")
+	h := e.service(human)
+	ctx := t.Context()
+	change, _ := e.ensure(h, "")
+	data, err := os.ReadFile("../github/testdata/pr.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pr, err := github.Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := filepath.Join(e.repo.Dir, ".git", "info", "gr.toml")
+	skip := func(config string) {
+		t.Helper()
+		if err := os.WriteFile(own, []byte(config), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pull := func(want review.Pulled) {
+		t.Helper()
+		got, err := h.PullGitHub(ctx, change, pr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("PullGitHub mismatch (-want +got):\n%s", diff)
+		}
+	}
+	authors := func(want []string) {
+		t.Helper()
+		threads, err := h.Threads(ctx, change, review.ThreadFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, th := range threads {
+			for _, c := range th.Comments {
+				got = append(got, c.Author.Name)
+			}
+		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("comment authors mismatch (-want +got):\n%s", diff)
+		}
+	}
+
+	skip("[github]\nskip_authors = [\"BOB\", \"carol\"]\n")
+	pull(review.Pulled{Reviews: 1, Threads: 5, Comments: 5, Outdated: 3})
+	authors([]string{"alice", "alice", "alice", "alice", "alice", "ghost"})
+
+	// Skipping carol no more brings hers in; skipping ghost removes theirs.
+	skip("[github]\nskip_authors = [\"bob\", \"gh*\"]\n")
+	pull(review.Pulled{Reviews: 1, Threads: 1, Comments: 2, Removed: 1})
+	authors([]string{"alice", "alice", "alice", "carol", "alice", "alice", "carol"})
+
+	// Skipping alice removes her review, with its summary and the threads she started, replies
+	// and all.
+	skip("[github]\nskip_authors = [\"bob\", \"gh*\", \"alice\"]\n")
+	pull(review.Pulled{Removed: 5})
+	authors([]string{"carol"})
+
+	// An author skipped since the last pull is removed without pulling, as a change is opened.
+	skip("[github]\nskip_authors = [\"bob\", \"gh*\", \"alice\", \"carol\"]\n")
+	removed, err := h.PruneGitHub(ctx, change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed != 1 {
+		t.Errorf("PruneGitHub removed %d comments, want 1", removed)
+	}
+	authors(nil)
 }

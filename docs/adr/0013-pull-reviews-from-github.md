@@ -27,6 +27,10 @@ make that commit unreachable, so it cannot be fetched by its sha.
   the verdicts, a dismissed review to comment, and the viewer's pending review is skipped. A
   comment on the pull request as a whole is a change thread in a review of its own, as a single
   comment is. Threads and comments are numbered in the order they were written.
+- **Authors can be skipped**, by `github.skip_authors` login patterns in the config, with no
+  default. What was pulled of a skipped author is removed, through the links, when the change is
+  next opened or pulled, without reaching GitHub for the first; a pull brings back an author no
+  longer skipped. A skipped author's thread goes with any replies in it.
 - **Authors are GitHub accounts**: the login, with its noreply address. A pulled comment is never
   mistaken for one written locally, even by the same person.
 - **Threads are placed by content**, as re-anchoring places them (ADR 5): the anchored lines and

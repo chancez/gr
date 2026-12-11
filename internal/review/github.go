@@ -30,6 +30,8 @@ type Pulled struct {
 	Edited   int `json:"edited"`
 	Resolved int `json:"resolved"`
 	Reopened int `json:"reopened"`
+	// Removed is how many comments pulled before were removed, as their authors are skipped now.
+	Removed int `json:"removed"`
 }
 
 // String says what a pull changed, as "2 reviews, 3 threads, 4 comments (1 outdated), 1 resolved".
@@ -41,7 +43,7 @@ func (p Pulled) String() string {
 	for _, x := range []struct {
 		n    int
 		what string
-	}{{p.Edited, "edited"}, {p.Resolved, "resolved"}, {p.Reopened, "reopened"}} {
+	}{{p.Edited, "edited"}, {p.Resolved, "resolved"}, {p.Reopened, "reopened"}, {p.Removed, "removed"}} {
 		if x.n > 0 {
 			s += fmt.Sprintf(", %d %s", x.n, x.what)
 		}
@@ -51,7 +53,8 @@ func (p Pulled) String() string {
 
 // PullGitHub brings a pull request's submitted reviews, threads, and comments into a change, and
 // records the change as the pull request's. Pulling again adds what is new, takes edits, and
-// resolves or reopens a thread that was resolved or reopened on GitHub since. A new thread is
+// resolves or reopens a thread that was resolved or reopened on GitHub since. What the config's
+// github.skip_authors match is left out, and removed if it was pulled before. A new thread is
 // placed by its lines' content, as re-anchoring does, on the latest revision, and is outdated if
 // they are not there.
 func (s *Service) PullGitHub(ctx context.Context, change store.Change, pr github.PullRequest) (Pulled, error) {
@@ -65,6 +68,50 @@ func (s *Service) PullGitHub(ctx context.Context, change store.Change, pr github
 	return Pulled{}, fmt.Errorf("pull %s into change #%d: %w", pr.PR, change.Seq, errStale)
 }
 
+// gitHubSkip reports whether the config's github.skip_authors skip a GitHub login.
+func (s *Service) gitHubSkip(ctx context.Context) (func(login string) bool, error) {
+	cfg, err := s.Config(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return func(login string) bool {
+		return slices.ContainsFunc(cfg.GitHub.SkipAuthors, func(p string) bool { return matchLogin(p, login) })
+	}, nil
+}
+
+// PruneGitHub removes what a change pulled from GitHub by authors the config skips now, as the
+// next pull would, without reaching GitHub, so an edit to the config applies on opening the
+// change. It returns how many comments it removed.
+func (s *Service) PruneGitHub(ctx context.Context, change store.Change) (int, error) {
+	skip, err := s.gitHubSkip(ctx)
+	if err != nil {
+		return 0, err
+	}
+	removed := 0
+	err = s.store.Tx(ctx, func(tx *store.Tx) error {
+		removed = 0
+		reviews, err := tx.GitHubReviews(ctx, change.ID)
+		if err != nil {
+			return err
+		}
+		g := gitHubPull{tx: tx, pulled: &Pulled{}}
+		for _, r := range reviews {
+			if !skip(r.Author.Name) {
+				continue
+			}
+			if err := g.removeReview(ctx, r.ID); err != nil {
+				return err
+			}
+		}
+		removed = g.pulled.Removed
+		return nil
+	})
+	if removed > 0 {
+		slog.Info("removed what skipped github authors wrote", "change", change.Seq, "comments", removed)
+	}
+	return removed, err
+}
+
 // placed is where a new thread goes, worked out before the write transaction as it runs git.
 type placed struct {
 	loc      store.Location
@@ -72,6 +119,10 @@ type placed struct {
 }
 
 func (s *Service) pullGitHub(ctx context.Context, change store.Change, pr github.PullRequest) (Pulled, error) {
+	skip, err := s.gitHubSkip(ctx)
+	if err != nil {
+		return Pulled{}, err
+	}
 	rev, err := s.store.LatestRevision(ctx, change.ID)
 	if err != nil {
 		return Pulled{}, err
@@ -86,7 +137,7 @@ func (s *Service) pullGitHub(ctx context.Context, change store.Change, pr github
 	}
 	places := map[string]placed{}
 	for _, t := range pr.Threads {
-		if _, ok := links.Threads[t.ID]; ok {
+		if _, ok := links.Threads[t.ID]; ok || len(t.Comments) == 0 || skip(t.Comments[0].Author) {
 			continue
 		}
 		if places[t.ID], err = s.placeGitHubThread(ctx, r, rev, pr.HeadOID, t); err != nil {
@@ -108,7 +159,7 @@ func (s *Service) pullGitHub(ctx context.Context, change store.Change, pr github
 		if links, err = tx.GitHubLinks(ctx, change.ID); err != nil {
 			return err
 		}
-		pull := gitHubPull{s: s, tx: tx, change: change, rev: rev, links: links, places: places, pulled: &p}
+		pull := gitHubPull{s: s, tx: tx, change: change, rev: rev, links: links, places: places, skip: skip, pulled: &p}
 		if err := pull.reviews(ctx, pr.Reviews); err != nil {
 			return err
 		}
@@ -187,6 +238,8 @@ type gitHubPull struct {
 	rev    store.Revision
 	links  store.GitHubLinks
 	places map[string]placed
+	// skip is whether an author's reviews and comments are left out.
+	skip   func(login string) bool
 	pulled *Pulled
 }
 
@@ -207,10 +260,20 @@ func (g *gitHubPull) reviews(ctx context.Context, reviews []github.Review) error
 	for _, r := range revs {
 		byHead[r.HeadSHA] = r.ID
 	}
+	removed := false
 	for _, gr := range reviews {
 		verdict, ok := gitHubVerdicts[gr.State]
 		if !ok {
 			// A pending review is the viewer's own, not submitted yet.
+			continue
+		}
+		if g.skip(gr.Author) {
+			if id, ok := g.links.Reviews[gr.ID]; ok {
+				if err := g.removeReview(ctx, id); err != nil {
+					return err
+				}
+				removed = true
+			}
 			continue
 		}
 		if id, ok := g.links.Reviews[gr.ID]; ok {
@@ -239,7 +302,44 @@ func (g *gitHubPull) reviews(ctx context.Context, reviews []github.Review) error
 		g.links.Reviews[gr.ID] = r.ID
 		g.pulled.Reviews++
 	}
-	return nil
+	if removed {
+		// Its threads and comments went with it, and their links.
+		g.links, err = g.tx.GitHubLinks(ctx, g.change.ID)
+	}
+	return err
+}
+
+// removeReview removes a pulled review, with the threads it started and the comments in it.
+func (g *gitHubPull) removeReview(ctx context.Context, id string) error {
+	n, err := g.tx.CountReviewComments(ctx, id)
+	if err != nil {
+		return err
+	}
+	g.pulled.Removed += n
+	return g.tx.DeleteReview(ctx, id)
+}
+
+// matchLogin reports whether a GitHub login matches pattern, in which * matches any run of
+// characters, ignoring case.
+func matchLogin(pattern, login string) bool {
+	pattern, login = strings.ToLower(pattern), strings.ToLower(login)
+	parts := strings.Split(pattern, "*")
+	if len(parts) == 1 {
+		return pattern == login
+	}
+	if !strings.HasPrefix(login, parts[0]) {
+		return false
+	}
+	login = login[len(parts[0]):]
+	last := parts[len(parts)-1]
+	for _, part := range parts[1 : len(parts)-1] {
+		i := strings.Index(login, part)
+		if i < 0 {
+			return false
+		}
+		login = login[i+len(part):]
+	}
+	return strings.HasSuffix(login, last) && len(login) >= len(last)
 }
 
 // editSummary takes an edit to a pulled review's summary.
@@ -269,6 +369,10 @@ func (g *gitHubPull) editSummary(ctx context.Context, reviewID, body string) err
 }
 
 func (g *gitHubPull) thread(ctx context.Context, t github.Thread) error {
+	if g.skip(t.Comments[0].Author) {
+		// Removed with its review, if it was pulled.
+		return nil
+	}
 	state, by := store.ThreadOpen, store.Author{}
 	if t.Resolved {
 		state, by = store.ThreadResolved, GitHubAuthor(t.ResolvedBy)
@@ -315,7 +419,7 @@ func (g *gitHubPull) thread(ctx context.Context, t github.Thread) error {
 	}
 	for _, c := range t.Comments {
 		reviewID, ok := g.links.Reviews[c.Review]
-		if !ok {
+		if !ok || g.skip(c.Author) {
 			continue
 		}
 		if err := g.comment(ctx, link.ThreadID, reviewID, c.ID, c.Author, c.Body, c.CreatedAt); err != nil {
@@ -348,7 +452,23 @@ func (g *gitHubPull) comment(ctx context.Context, threadID, reviewID, nodeID, lo
 // issueComment pulls a comment on the pull request as a whole as a change thread, published on
 // its own as a single comment is.
 func (g *gitHubPull) issueComment(ctx context.Context, c github.IssueComment) error {
-	if _, ok := g.links.Comments[c.ID]; ok {
+	id, linked := g.links.Comments[c.ID]
+	if g.skip(c.Author) {
+		if !linked {
+			return nil
+		}
+		// Its thread is in a review of its own.
+		cm, err := g.tx.GetComment(ctx, id)
+		if err != nil {
+			return err
+		}
+		t, err := g.tx.GetThread(ctx, cm.ThreadID)
+		if err != nil {
+			return err
+		}
+		return g.removeReview(ctx, t.ReviewID)
+	}
+	if linked {
 		return g.comment(ctx, "", "", c.ID, c.Author, c.Body, c.CreatedAt)
 	}
 	author := GitHubAuthor(c.Author)
