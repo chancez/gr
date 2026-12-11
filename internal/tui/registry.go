@@ -577,10 +577,13 @@ var (
 		Run:     func(m *model, s reviewSubject) tea.Cmd { m.foldRow(s.index, foldToggle); return nil },
 	}
 	actDeleteReview = &interact.Action[*model, reviewSubject]{
-		Title:   "delete",
-		Help:    "delete your review",
-		Applies: func(m *model, s reviewSubject) bool { return s.review.State == store.ReviewSubmitted },
-		Run:     func(m *model, s reviewSubject) tea.Cmd { return m.deleteReview(s.review) },
+		Title: "delete",
+		Help:  "delete your review",
+		// Only your own; another's can only be refused.
+		Applies: func(m *model, s reviewSubject) bool {
+			return s.review.State == store.ReviewSubmitted && s.review.Author == m.svc.Author()
+		},
+		Run: func(m *model, s reviewSubject) tea.Cmd { return m.deleteReview(s.review) },
 	}
 )
 

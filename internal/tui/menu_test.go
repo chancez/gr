@@ -3,6 +3,7 @@ package tui
 import (
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -520,5 +521,35 @@ func TestPlaceCursorScrolled(t *testing.T) {
 	placeCursor(&in, len(in.Prompt)+1)
 	if got, want := in.Position(), strings.IndexByte("0123456789", shown[0])+1; got != want {
 		t.Errorf("showing %q, a click on its second cell put the cursor at %d, want %d", shown, got, want)
+	}
+}
+
+// Only your own review offers to delete it: another's would only be refused.
+func TestDeleteOnlyYourReview(t *testing.T) {
+	e := newTUIEnv(t)
+	other, err := review.Open(t.Context(), e.store, e.svc.Git(), store.Author{Name: "agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.Submit(t.Context(), e.chg, store.VerdictComment, "from the agent"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Submit(t.Context(), e.chg, store.VerdictComment, "mine"); err != nil {
+		t.Fatal(err)
+	}
+	e.drain(e.m.loadCmd())
+	e.openNav("Overview")
+	var got [][]string
+	for i, r := range e.m.main.rows {
+		if r.kind != rowReview {
+			continue
+		}
+		e.m.main.cursor = i
+		target, _ := e.m.cursorTarget()
+		got = append(got, []string{r.review.Author.Name, strconv.FormatBool(slices.Contains(menuTitles(e.m, target), "delete"))})
+	}
+	want := [][]string{{"agent", "false"}, {"Human", "true"}}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("delete offered mismatch (-want +got):\n%s", diff)
 	}
 }
