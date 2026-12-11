@@ -78,7 +78,7 @@ The TUI polls `PRAGMA data_version` to reload when another process writes.
 
 ## Skills
 
-`skills/gr` and `skills/gr-review` are the agent skills for addressing and giving reviews; they
-are symlinked into `~/.claude/skills`. `skills/gr/evals` holds eval fixtures (`fixtures.sh`, which
-puts a logging `gr` shim on each fixture's PATH) and `grade.py`. Eval runs go in the gitignored
-`skills/gr-workspace`.
+`skills/gr` and `skills/gr-review` are the agent skills for addressing and giving reviews, and
+`skills/gr-walkthrough` for writing a walkthrough; they are symlinked into `~/.claude/skills`.
+`skills/gr/evals` holds eval fixtures (`fixtures.sh`, which puts a logging `gr` shim on each
+fixture's PATH) and `grade.py`. Eval runs go in the gitignored `skills/gr-workspace`.

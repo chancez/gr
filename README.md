@@ -218,7 +218,8 @@ covers it.
 
 ## For agents
 
-Two skills teach an agent gr: `gr` addresses a review's threads, and `gr-review` reviews a change.
+Three skills teach an agent gr: `gr` addresses a review's threads, `gr-review` reviews a change, and
+`gr-walkthrough` writes a walkthrough of the agent's own change for its reviewer.
 
 ### Install the skills
 
@@ -234,7 +235,7 @@ Or by hand, into `~/.claude/skills` for Claude Code or `~/.agents/skills` for Co
 dir=~/.claude/skills    # or ~/.agents/skills
 mkdir -p "$dir"
 curl -fsSL https://github.com/chancez/gr/archive/refs/heads/main.tar.gz |
-  tar -xz -C "$dir" --strip-components=2 gr-main/skills/gr gr-main/skills/gr-review
+  tar -xz -C "$dir" --strip-components=2 gr-main/skills/gr gr-main/skills/gr-review gr-main/skills/gr-walkthrough
 ```
 
 ### Use gr from an agent
