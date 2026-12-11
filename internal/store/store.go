@@ -240,12 +240,13 @@ func (v timeValue) Scan(src any) error {
 
 func scanTime(t *time.Time) timeValue { return timeValue{t} }
 
-// nextSeq allocates the next sequence number in a table, scoped by one column. Callers run it in a
-// transaction, which holds the write lock from BEGIN.
+// nextSeq allocates the next sequence number in a table, scoped by one column, counting up from the
+// positive numbers only, as summary threads take negative ones. Callers run it in a transaction,
+// which holds the write lock from BEGIN.
 func (q queries) nextSeq(ctx context.Context, table, scopeColumn, scope string) (int, error) {
 	var seq int
 	err := q.q.QueryRowContext(ctx,
-		fmt.Sprintf(`SELECT coalesce(max(seq), 0) + 1 FROM %s WHERE %s = ?`, table, scopeColumn), scope,
+		fmt.Sprintf(`SELECT coalesce(max(seq), 0) + 1 FROM %s WHERE %s = ? AND seq > 0`, table, scopeColumn), scope,
 	).Scan(&seq)
 	if err != nil {
 		return 0, fmt.Errorf("allocate %s seq: %w", table, err)

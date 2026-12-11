@@ -725,6 +725,27 @@ func TestSummaryRef(t *testing.T) {
 	}
 }
 
+func TestThreadAfterOnlyASummary(t *testing.T) {
+	e := newEnv(t)
+	e.repo.Commit("root")
+	e.repo.Git("checkout", "-q", "-b", "feature")
+	e.repo.Commit("one")
+	h := e.service(human)
+	ctx := t.Context()
+	change, _ := e.ensure(h, "")
+	if _, err := h.Submit(ctx, change, store.VerdictComment, "summary"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.StartThread(ctx, change, review.NewThread{Scope: store.ScopeChange, Body: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The summary's negative number is not the one threads count up from.
+	if got.Seq != 1 {
+		t.Errorf("thread number = %d, want 1", got.Seq)
+	}
+}
+
 func TestSubmitRefusesEmptyReviews(t *testing.T) {
 	e := newEnv(t)
 	e.repo.Commit("root")
