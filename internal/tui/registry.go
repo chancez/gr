@@ -781,6 +781,13 @@ var (
 	actNextUnseen  = loadedApp("next unreviewed commit", func(m *model) tea.Cmd { m.stepUnreviewed(1); return nil })
 	actPrevUnseen  = loadedApp("previous unreviewed commit", func(m *model) tea.Cmd { m.stepUnreviewed(-1); return nil })
 	actPalette     = loadedApp("actions here", func(m *model) tea.Cmd { return m.openPalette() })
+	actNextStop    = loadedApp("tour the walkthrough: next stop", func(m *model) tea.Cmd { m.stepTour(1); return nil })
+	actPrevStop    = loadedApp("previous walkthrough stop", func(m *model) tea.Cmd { m.stepTour(-1); return nil })
+	actEndTour     = &interact.Action[*model, appSubject]{
+		Title:   "end the tour",
+		Applies: func(m *model, _ appSubject) bool { return m.tour != nil },
+		Run:     func(m *model, _ appSubject) tea.Cmd { m.endTour(); return nil },
+	}
 )
 
 // The comment box, its unsaved comment prompt, the verdict and y/n prompts, and the fold prefix:
@@ -951,6 +958,7 @@ func init() {
 		actQuit, actShowHelp, actCancel, actNextPane, actPrevPane, actNextList, actPrevList, actReload, actSplitView,
 		actAutoAdvance, actHideSidebar, actShowSidebar, actIgnoreSpace, actSearch, actPickBase, actCompare, actSwitch, actSearchNext, actSearchPrev, actJumpBack, actJumpForward,
 		actAllChanges, actOverview, actNextCommit, actPrevCommit, actNextUnseen, actPrevUnseen, actPalette,
+		actNextStop, actPrevStop, actEndTour,
 		actNewTab, actCloseTab, actNextTab, actPrevTab, actTabRight, actTabLeft}, actGoTab[:]...)...)
 
 	composeBoxKind = interact.NewKind(func(composeSubject) string { return "Comment" },
@@ -1078,6 +1086,9 @@ func init() {
 		{actPrevCommit, "", "", []string{"{"}},
 		{actNextUnseen, ">/<", "next/prev unreviewed", []string{">"}},
 		{actPrevUnseen, "", "", []string{"<"}},
+		{actNextStop, "./,", "tour the walkthrough: next/prev stop", []string{"."}},
+		{actPrevStop, "", "", []string{","}},
+		{actEndTour, ";", "end the tour", []string{";"}},
 		{actJumpBack, "ctrl+o/i", "back/forward in jumps", []string{"ctrl+o"}},
 		// Terminals without enhanced keyboard reporting send ctrl+i as tab, which switches panes.
 		{actJumpForward, "", "", []string{"ctrl+i"}},

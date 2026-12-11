@@ -97,6 +97,10 @@ func (m *model) applyView(msg viewLoadedMsg) {
 			m.pendingThread = nil
 			m.openThread(*t, m.pendingInDiff)
 		}
+		if m.pendingStop {
+			m.pendingStop = false
+			m.showTourStep()
+		}
 		if p := m.pendingPlace; p != nil {
 			m.pendingPlace = nil
 			m.restore(*p)
@@ -182,6 +186,7 @@ func (m *model) applyData(d *changeData) {
 		m.setStatus("change #%d merged into %s", d.change.Seq, d.change.BaseBranch)
 	}
 	m.data = d
+	m.clampTour()
 	if c := m.comparing; c != nil && !d.compare(c[0], c[1]) {
 		m.comparing = nil
 	}

@@ -232,6 +232,13 @@ type model struct {
 	pendingThread *review.ThreadView
 	pendingInDiff bool
 	pendingFile   string
+	// pendingStop is set when the tour's step is to be shown once the current view's diff arrives.
+	pendingStop bool
+	// tour is where the tour of the walkthrough is, while touring. tourCache is its panel as last
+	// drawn, under tourKey.
+	tour      *tour
+	tourCache [][]look.Span
+	tourKey   string
 	// comparing is the revisions picked to compare in the interdiff, by seq, if any.
 	comparing *[2]int
 	// jumps is the jump list and jumpAt the place in it, as in vim. restoring is set while going to
@@ -621,7 +628,13 @@ func mainHeight(bodyHeight int) int { return max(bodyHeight-1, 1) }
 // pinned are the lines pinned under the main pane's title bar, which stay put while it scrolls: the
 // overview's change details.
 func (m *model) pinned() [][]look.Span {
-	if m.data == nil || m.current >= len(m.views) || m.views[m.current].kind != viewOverview {
+	if m.data == nil || m.current >= len(m.views) {
+		return nil
+	}
+	if m.tour != nil {
+		return m.pinnedTour()
+	}
+	if m.views[m.current].kind != viewOverview {
 		return nil
 	}
 	details := overviewDetails(m.data)

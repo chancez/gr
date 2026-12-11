@@ -1,0 +1,129 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
+
+	"github.com/chancez/gr/internal/anchor"
+	"github.com/chancez/gr/internal/git"
+	"github.com/chancez/gr/internal/review"
+	"github.com/chancez/gr/internal/store"
+)
+
+func TestTour(t *testing.T) {
+	e := newTUIEnv(t)
+	ctx := t.Context()
+	e.press(".")
+	if e.m.tour != nil || !strings.Contains(e.m.status, "no walkthrough") {
+		t.Fatalf(". with no walkthrough: tour %v, status %q", e.m.tour, e.m.status)
+	}
+
+	g, err := git.Open(ctx, e.repo.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, err := review.Open(ctx, e.store, g, store.Author{Name: "Agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := strings.TrimSpace(e.repo.Git("rev-parse", "HEAD"))
+	if _, err := agent.SetWalkthrough(ctx, e.chg, review.NewWalkthrough{
+		Title:   "Say hello",
+		Summary: "Hi was too curt.",
+		Chapters: []review.NewChapter{{
+			Title:   "Greeting",
+			Summary: "What it prints.",
+			Stops: []review.NewStop{
+				{Title: "Background", Body: "Nothing to see.", Importance: store.ImportanceContext},
+				{Title: "The new word", Body: "Here it is.", Importance: store.ImportanceCritical, Locations: []review.NewLocation{
+					{Commit: head, Path: "main.go", StartLine: 3, EndLine: 4},
+				}},
+			},
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.drain(e.m.loadCmd())
+	if s := e.screen(); !strings.Contains(s, "Walkthrough: Say hello by Agent, 2 stops") {
+		t.Errorf("the overview does not offer the walkthrough:\n%s", s)
+	}
+
+	e.press(".")
+	if s := e.screen(); !strings.Contains(s, "Walkthrough: Say hello  by Agent, 2 stops") || !strings.Contains(s, "Hi was too curt.") {
+		t.Errorf("the tour does not open on its introduction:\n%s", s)
+	}
+	at := e.m.current
+	e.press(".")
+	if s := e.screen(); !strings.Contains(s, "Stop 1 of 2  Greeting: Background  context") ||
+		!strings.Contains(s, "What it prints.") || !strings.Contains(s, "Nothing to see.") {
+		t.Errorf("the first stop does not show with its chapter's summary:\n%s", s)
+	}
+	if e.m.current != at {
+		t.Errorf("a stop without locations moved the view from %d to %d", at, e.m.current)
+	}
+
+	e.press(".")
+	if s := e.screen(); !strings.Contains(s, "Stop 2 of 2  Greeting: The new word  critical") ||
+		!strings.Contains(s, "at commit "+head[:7]+" main.go:3-4") {
+		t.Errorf("the second stop does not show where it is:\n%s", s)
+	}
+	v := e.m.views[e.m.current]
+	if v.kind != viewCommit || v.commit.SHA != head {
+		t.Fatalf("the stop opened view %v, want its commit", v.key())
+	}
+	lo, hi := e.m.main.selection()
+	if got := [2]int{lineOn(e.m.main.rows[lo], anchor.SideNew), lineOn(e.m.main.rows[hi], anchor.SideNew)}; got != [2]int{3, 4} {
+		t.Fatalf("the stop selected lines %v, want 3-4", got)
+	}
+
+	// A question about the stop is a comment on its lines.
+	e.press("c")
+	e.typeText("why hello?")
+	e.pressRun("ctrl+s")
+	threads, err := e.svc.Threads(ctx, e.chg, review.ThreadFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []review.ThreadView{{
+		Thread: store.Thread{
+			Seq:   1,
+			State: store.ThreadOpen,
+			Location: store.Location{
+				Scope:  store.ScopeCommit,
+				Commit: head,
+				Anchor: anchor.Anchor{
+					Path: "main.go", Side: anchor.SideNew, StartLine: 3, EndLine: 4, Lines: []string{"func main() {", "\tprintln(\"hello\")"},
+					Before: []string{"package main", ""}, After: []string{"}"},
+				},
+			},
+		},
+		Comments: []store.Comment{{Author: store.Author{Name: "Human", Email: "h@example.com"}, Body: "why hello?"}},
+	}}
+	ignore := cmp.Options{
+		cmpopts.IgnoreFields(store.Thread{}, "ID", "ChangeID", "RevisionID", "ReviewID", "CreatedAt", "UpdatedAt"),
+		cmpopts.IgnoreFields(store.Location{}, "RevisionID", "BlobSHA"),
+		cmpopts.IgnoreFields(store.Comment{}, "ID", "ThreadID", "ReviewID", "CreatedAt", "UpdatedAt"),
+	}
+	if diff := cmp.Diff(want, threads, ignore); diff != "" {
+		t.Errorf("threads (-want +got):\n%s", diff)
+	}
+	if e.m.tour == nil || e.m.tour.stop != 1 {
+		t.Errorf("commenting left the tour at %+v, want stop 2", e.m.tour)
+	}
+
+	e.press(".")
+	if !strings.Contains(e.m.status, "last stop") {
+		t.Errorf("past the last stop, status %q", e.m.status)
+	}
+	e.press(",")
+	if e.m.tour.stop != 0 {
+		t.Errorf("back went to stop %d, want 1", e.m.tour.stop+1)
+	}
+	e.press(";")
+	if s := e.screen(); e.m.tour != nil || strings.Contains(s, "Stop 1 of 2") {
+		t.Errorf("; left the tour on:\n%s", s)
+	}
+}

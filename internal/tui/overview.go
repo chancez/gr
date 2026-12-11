@@ -76,6 +76,12 @@ func overviewDetails(d *changeData) [][]look.Span {
 		lines = append(lines, append([]look.Span{look.Muted(fmt.Sprintf("Uncommitted: %d files, ", len(u)))},
 			filesSize(u)...))
 	}
+	if w := d.walkthrough; w != nil {
+		lines = append(lines, []look.Span{
+			look.Default("Walkthrough: "), look.Text(w.Title),
+			look.Muted(fmt.Sprintf(" by %s, %d stops   . tours it", w.Author.Name, len(w.Stops))),
+		})
+	}
 	return append(lines,
 		[]look.Span{
 			look.Default("Threads: "),

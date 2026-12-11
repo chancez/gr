@@ -56,6 +56,8 @@ type changeData struct {
 	diffPlacements map[string]store.Location
 	// marks is what the viewer marked reviewed.
 	marks review.Marks
+	// walkthrough is the change's walkthrough, its stops on the latest revision, or nil.
+	walkthrough *review.WalkthroughView
 	// draftReviewIDs marks the reviews that are the viewer's draft, so their threads show as drafts.
 	draftReviewIDs map[string]bool
 
@@ -234,6 +236,12 @@ func loadDB(ctx context.Context, svc *review.Service, d *changeData) error {
 		d.github = &pr
 	case !errors.Is(err, store.ErrNotFound):
 		return err
+	}
+	d.walkthrough = nil
+	if w, ok, err := svc.Walkthrough(ctx, d.change); err != nil {
+		return err
+	} else if ok {
+		d.walkthrough = &w
 	}
 	d.draftReviewIDs = map[string]bool{}
 	for _, r := range d.reviews {

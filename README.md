@@ -97,6 +97,7 @@ every review, its summary, and its threads with the code they are on. `?` lists 
 | `H`, `A` | overview, all changes; again to go back |
 | `/`, `n` `N` | search, next or previous match; a match in a reviewed file expands it |
 | `t` `T` | next or previous thread |
+| `.` `,`, `;` | tour the change's walkthrough: next or previous stop; end the tour |
 | `zo` `zc` `za` `zR` `zM` | open, close, toggle folds; open or close all |
 | `enter` on unchanged lines | show 20 more, above the hunk below; their buttons go up or down, and the menu shows all |
 | `c` | comment on the line, selection, file, or change |
@@ -115,6 +116,11 @@ every review, its summary, and its threads with the code they are on. `?` lists 
 | `w`, `ctrl+t` | switch to another change of this repository, or open any repository's in a new tab |
 | `ctrl+w`, `ctrl+pgdn` `ctrl+pgup`, `alt+1`..`9` | close the tab, next or previous tab, go to a tab |
 | `ctrl+shift+pgdn` `ctrl+shift+pgup` | move the tab right or left; drag a tab's label to move it, and click its `x` to close it |
+
+A change's author, usually the agent that made it, can write it a walkthrough with
+`gr walkthrough set` and the `gr-walkthrough` skill: why it was made, then chapters of stops on its
+code. The overview offers it, and `.` tours it: each stop opens its commit or the whole diff with its
+lines selected and its text pinned above them, so `c` asks about them.
 
 Comments are Markdown. `ctrl+e` writes one in `$EDITOR`. `ctrl+s` adds a new thread to your draft
 review; `alt+s` publishes it now, as a single comment, as GitHub's "Add single comment". In the comment box, a click places the

@@ -154,7 +154,7 @@ func (a *app) walkthroughCommand() *cobra.Command {
 		Short: "Write or read a change's walkthrough, a guided tour of it for reviewers",
 		Long: `A walkthrough is a guided tour of a change, written by its author for reviewers: why it was
 made, then chapters of stops, each explaining what to see at a commit, a file, or lines. A
-change has at most one.`,
+change has at most one. In the TUI, . tours it, showing each stop where its code is.`,
 	}
 
 	var setCF changeFlags
