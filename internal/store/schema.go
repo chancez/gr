@@ -173,6 +173,43 @@ ALTER TABLE moves RENAME TO events;
 DROP INDEX moves_change;
 CREATE INDEX events_change ON events (change_id, created_at);
 `,
+	`
+-- The GitHub pull request a change's reviews were pulled from.
+CREATE TABLE github_prs (
+	change_id TEXT PRIMARY KEY REFERENCES changes(id) ON DELETE CASCADE,
+	owner     TEXT NOT NULL,
+	name      TEXT NOT NULL,
+	number    INTEGER NOT NULL,
+	url       TEXT NOT NULL,
+	pulled_at TEXT NOT NULL
+);
+
+-- What each review, thread, and comment pulled from GitHub came from, by GitHub's node id, so
+-- pulling again updates them rather than adding them twice.
+CREATE TABLE github_reviews (
+	review_id TEXT PRIMARY KEY REFERENCES reviews(id) ON DELETE CASCADE,
+	change_id TEXT NOT NULL REFERENCES changes(id) ON DELETE CASCADE,
+	node_id   TEXT NOT NULL,
+	UNIQUE (change_id, node_id)
+);
+
+-- resolved is whether the thread was resolved on GitHub when last pulled, so only a change on
+-- GitHub moves the thread's state.
+CREATE TABLE github_threads (
+	thread_id TEXT PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+	change_id TEXT NOT NULL REFERENCES changes(id) ON DELETE CASCADE,
+	node_id   TEXT NOT NULL,
+	resolved  INTEGER NOT NULL,
+	UNIQUE (change_id, node_id)
+);
+
+CREATE TABLE github_comments (
+	comment_id TEXT PRIMARY KEY REFERENCES comments(id) ON DELETE CASCADE,
+	change_id  TEXT NOT NULL REFERENCES changes(id) ON DELETE CASCADE,
+	node_id    TEXT NOT NULL,
+	UNIQUE (change_id, node_id)
+);
+`,
 }
 
 // backfills run Go code after the migration with the same index, inside its transaction.

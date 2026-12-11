@@ -1,0 +1,355 @@
+package review
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/chancez/gr/internal/anchor"
+	"github.com/chancez/gr/internal/github"
+	"github.com/chancez/gr/internal/store"
+)
+
+// GitHubAuthor is who a GitHub account is in gr.
+func GitHubAuthor(login string) store.Author {
+	return store.Author{Name: login, Email: login + "@users.noreply.github.com"}
+}
+
+// Pulled counts what PullGitHub changed.
+type Pulled struct {
+	Reviews  int `json:"reviews"`
+	Threads  int `json:"threads"`
+	Comments int `json:"comments"`
+	// Outdated is how many of the new threads' lines are not in the change's latest revision.
+	Outdated int `json:"outdated"`
+	Edited   int `json:"edited"`
+	Resolved int `json:"resolved"`
+	Reopened int `json:"reopened"`
+}
+
+// PullGitHub brings a pull request's submitted reviews, threads, and comments into a change, and
+// records the change as the pull request's. Pulling again adds what is new, takes edits, and
+// resolves or reopens a thread that was resolved or reopened on GitHub since. A new thread is
+// placed by its lines' content, as re-anchoring does, on the latest revision, and is outdated if
+// they are not there.
+func (s *Service) PullGitHub(ctx context.Context, change store.Change, pr github.PullRequest) (Pulled, error) {
+	for range syncAttempts {
+		p, err := s.pullGitHub(ctx, change, pr)
+		if !errors.Is(err, errStale) {
+			return p, err
+		}
+		slog.Info("a new revision was recorded while pulling from github, pulling again", "change", change.Seq)
+	}
+	return Pulled{}, fmt.Errorf("pull %s into change #%d: %w", pr.PR, change.Seq, errStale)
+}
+
+// placed is where a new thread goes, worked out before the write transaction as it runs git.
+type placed struct {
+	loc      store.Location
+	outdated bool
+}
+
+func (s *Service) pullGitHub(ctx context.Context, change store.Change, pr github.PullRequest) (Pulled, error) {
+	rev, err := s.store.LatestRevision(ctx, change.ID)
+	if err != nil {
+		return Pulled{}, err
+	}
+	links, err := s.store.GitHubLinks(ctx, change.ID)
+	if err != nil {
+		return Pulled{}, err
+	}
+	r, err := s.newReanchorer(ctx, rev.BaseSHA, rev.HeadSHA)
+	if err != nil {
+		return Pulled{}, err
+	}
+	places := map[string]placed{}
+	for _, t := range pr.Threads {
+		if _, ok := links.Threads[t.ID]; ok {
+			continue
+		}
+		if places[t.ID], err = s.placeGitHubThread(ctx, r, rev, pr.HeadOID, t); err != nil {
+			return Pulled{}, err
+		}
+	}
+
+	var p Pulled
+	err = s.store.Tx(ctx, func(tx *store.Tx) error {
+		p = Pulled{}
+		latest, err := tx.LatestRevision(ctx, change.ID)
+		if err != nil {
+			return err
+		}
+		if latest.ID != rev.ID {
+			return errStale
+		}
+		// Another pull may have run since links were read.
+		if links, err = tx.GitHubLinks(ctx, change.ID); err != nil {
+			return err
+		}
+		pull := gitHubPull{s: s, tx: tx, change: change, rev: rev, links: links, places: places, pulled: &p}
+		if err := pull.reviews(ctx, pr.Reviews); err != nil {
+			return err
+		}
+		// Threads and comments on the pull request are numbered in the order they were made.
+		type conversation struct {
+			at   time.Time
+			pull func() error
+		}
+		var convs []conversation
+		for _, t := range pr.Threads {
+			if len(t.Comments) > 0 {
+				convs = append(convs, conversation{t.Comments[0].CreatedAt, func() error { return pull.thread(ctx, t) }})
+			}
+		}
+		for _, c := range pr.Comments {
+			convs = append(convs, conversation{c.CreatedAt, func() error { return pull.issueComment(ctx, c) }})
+		}
+		slices.SortStableFunc(convs, func(a, b conversation) int { return a.at.Compare(b.at) })
+		for _, c := range convs {
+			if err := c.pull(); err != nil {
+				return err
+			}
+		}
+		return tx.SetGitHubPR(ctx, store.GitHubPR{ChangeID: change.ID, Owner: pr.Owner, Name: pr.Name,
+			Number: pr.Number, URL: pr.URL})
+	})
+	if err != nil {
+		return Pulled{}, err
+	}
+	slog.Info("pulled from github", "change", change.Seq, "pr", pr.PR.String(), "reviews", p.Reviews,
+		"threads", p.Threads, "comments", p.Comments, "edited", p.Edited)
+	return p, nil
+}
+
+// placeGitHubThread finds a GitHub thread's lines in the revision, from the diff hunk its first
+// comment was made on. Lines it cannot find there, when the revision is the pull request's head,
+// go where GitHub has them, as it maps a range through edits around and within it.
+func (s *Service) placeGitHubThread(ctx context.Context, r *reanchorer, rev store.Revision, head string, t github.Thread) (placed, error) {
+	side := anchor.SideNew
+	if t.Side == github.Left {
+		side = anchor.SideOld
+	}
+	loc := store.Location{Scope: store.ScopeDiff, RevisionID: rev.ID, Anchor: anchor.Anchor{Path: t.Path, Side: side}}
+	if t.Line != 0 {
+		lines, before, ok := t.Lines(anchor.ContextLines)
+		if !ok {
+			return placed{loc: loc, outdated: true}, nil
+		}
+		loc.StartLine, loc.EndLine = t.Line-len(lines)+1, t.Line
+		loc.Lines, loc.Before = lines, before
+	}
+	moved, ok, _, err := r.locate(ctx, loc)
+	if err != nil {
+		return placed{}, err
+	}
+	if ok {
+		moved.RevisionID = rev.ID
+		return placed{loc: moved}, nil
+	}
+	if t.CurrentLine != 0 && head == rev.HeadSHA {
+		current, err := s.locationFor(ctx, rev, NewThread{Scope: store.ScopeDiff, Path: t.Path, Side: side,
+			StartLine: cmp.Or(t.CurrentStartLine, t.CurrentLine), EndLine: t.CurrentLine})
+		if err == nil {
+			return placed{loc: current}, nil
+		}
+		slog.Info("github's lines for a thread are not in the diff", "path", t.Path, "line", t.CurrentLine, "err", err)
+	}
+	return placed{loc: loc, outdated: true}, nil
+}
+
+// gitHubPull writes one pull request into a change, inside the write transaction.
+type gitHubPull struct {
+	s      *Service
+	tx     *store.Tx
+	change store.Change
+	rev    store.Revision
+	links  store.GitHubLinks
+	places map[string]placed
+	pulled *Pulled
+}
+
+var gitHubVerdicts = map[github.ReviewState]store.Verdict{
+	github.Approved:         store.VerdictApprove,
+	github.ChangesRequested: store.VerdictRequestChanges,
+	github.Commented:        store.VerdictComment,
+	// A dismissed review's verdict no longer counts, and GitHub does not say what it was.
+	github.Dismissed: store.VerdictComment,
+}
+
+func (g *gitHubPull) reviews(ctx context.Context, reviews []github.Review) error {
+	revs, err := g.tx.ListRevisions(ctx, g.change.ID)
+	if err != nil {
+		return err
+	}
+	byHead := map[string]string{}
+	for _, r := range revs {
+		byHead[r.HeadSHA] = r.ID
+	}
+	for _, gr := range reviews {
+		verdict, ok := gitHubVerdicts[gr.State]
+		if !ok {
+			// A pending review is the viewer's own, not submitted yet.
+			continue
+		}
+		if id, ok := g.links.Reviews[gr.ID]; ok {
+			if err := g.editSummary(ctx, id, gr.Body); err != nil {
+				return err
+			}
+			continue
+		}
+		revID, ok := byHead[gr.Commit]
+		if !ok {
+			revID = g.rev.ID
+		}
+		r, err := g.tx.ImportReview(ctx, store.Review{ChangeID: g.change.ID, RevisionID: revID,
+			Author: GitHubAuthor(gr.Author), Verdict: verdict, Body: gr.Body, SubmittedAt: gr.SubmittedAt})
+		if err != nil {
+			return err
+		}
+		if err := g.tx.LinkGitHubReview(ctx, g.change.ID, gr.ID, r.ID); err != nil {
+			return err
+		}
+		if strings.TrimSpace(gr.Body) != "" {
+			if _, err := g.tx.CreateSummaryThread(ctx, r); err != nil {
+				return err
+			}
+		}
+		g.links.Reviews[gr.ID] = r.ID
+		g.pulled.Reviews++
+	}
+	return nil
+}
+
+// editSummary takes an edit to a pulled review's summary.
+func (g *gitHubPull) editSummary(ctx context.Context, reviewID, body string) error {
+	r, err := g.tx.GetReview(ctx, reviewID)
+	if err != nil || r.Body == body {
+		return err
+	}
+	if err := g.tx.SetSubmittedReviewBody(ctx, reviewID, body); err != nil {
+		return err
+	}
+	g.pulled.Edited++
+	t, err := g.tx.ThreadBySeq(ctx, g.change.ID, store.SummarySeq(r.Seq))
+	if errors.Is(err, store.ErrNotFound) {
+		r.Body = body
+		_, err = g.tx.CreateSummaryThread(ctx, r)
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	comments, err := g.tx.ListComments(ctx, t.ID, store.Author{})
+	if err != nil || len(comments) == 0 {
+		return err
+	}
+	return g.tx.EditComment(ctx, comments[0].ID, body)
+}
+
+func (g *gitHubPull) thread(ctx context.Context, t github.Thread) error {
+	state, by := store.ThreadOpen, store.Author{}
+	if t.Resolved {
+		state, by = store.ThreadResolved, GitHubAuthor(t.ResolvedBy)
+	}
+	link, ok := g.links.Threads[t.ID]
+	if ok && link.Resolved != t.Resolved {
+		if err := g.tx.SetThreadState(ctx, link.ThreadID, state, by); err != nil {
+			return err
+		}
+		if err := g.tx.LinkGitHubThread(ctx, g.change.ID, t.ID, link.ThreadID, t.Resolved); err != nil {
+			return err
+		}
+		if t.Resolved {
+			g.pulled.Resolved++
+		} else {
+			g.pulled.Reopened++
+		}
+	}
+	if !ok {
+		root := t.Comments[0]
+		reviewID, ok := g.links.Reviews[root.Review]
+		if !ok {
+			// Started in the viewer's pending review.
+			return nil
+		}
+		pl, ok := g.places[t.ID]
+		if !ok {
+			// It was pulled when the threads were placed, and has been deleted since.
+			return errStale
+		}
+		th, err := g.tx.CreateThread(ctx, store.Thread{ChangeID: g.change.ID, RevisionID: g.rev.ID, ReviewID: reviewID,
+			State: state, StateBy: by, Outdated: pl.outdated, Location: pl.loc, CreatedAt: root.CreatedAt})
+		if err != nil {
+			return err
+		}
+		if err := g.tx.LinkGitHubThread(ctx, g.change.ID, t.ID, th.ID, t.Resolved); err != nil {
+			return err
+		}
+		link = store.GitHubThread{ThreadID: th.ID, Resolved: t.Resolved}
+		g.pulled.Threads++
+		if pl.outdated {
+			g.pulled.Outdated++
+		}
+	}
+	for _, c := range t.Comments {
+		reviewID, ok := g.links.Reviews[c.Review]
+		if !ok {
+			continue
+		}
+		if err := g.comment(ctx, link.ThreadID, reviewID, c.ID, c.Author, c.Body, c.CreatedAt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// comment adds a pulled comment to a thread, or takes an edit to one pulled before.
+func (g *gitHubPull) comment(ctx context.Context, threadID, reviewID, nodeID, login, body string, at time.Time) error {
+	if id, ok := g.links.Comments[nodeID]; ok {
+		c, err := g.tx.GetComment(ctx, id)
+		if err != nil || c.Body == body {
+			return err
+		}
+		g.pulled.Edited++
+		return g.tx.EditComment(ctx, id, body)
+	}
+	c, err := g.tx.AddComment(ctx, store.Comment{ThreadID: threadID, ReviewID: reviewID, Author: GitHubAuthor(login),
+		Body: body, CreatedAt: at})
+	if err != nil {
+		return err
+	}
+	g.links.Comments[nodeID] = c.ID
+	g.pulled.Comments++
+	return g.tx.LinkGitHubComment(ctx, g.change.ID, nodeID, c.ID)
+}
+
+// issueComment pulls a comment on the pull request as a whole as a change thread, published on
+// its own as a single comment is.
+func (g *gitHubPull) issueComment(ctx context.Context, c github.IssueComment) error {
+	if _, ok := g.links.Comments[c.ID]; ok {
+		return g.comment(ctx, "", "", c.ID, c.Author, c.Body, c.CreatedAt)
+	}
+	author := GitHubAuthor(c.Author)
+	r, err := g.tx.ImportReview(ctx, store.Review{ChangeID: g.change.ID, RevisionID: g.rev.ID, Author: author,
+		Verdict: store.VerdictComment, SubmittedAt: c.CreatedAt})
+	if err != nil {
+		return err
+	}
+	t, err := g.tx.CreateThread(ctx, store.Thread{ChangeID: g.change.ID, RevisionID: g.rev.ID, ReviewID: r.ID,
+		Location: store.Location{Scope: store.ScopeChange, RevisionID: g.rev.ID}, CreatedAt: c.CreatedAt})
+	if err != nil {
+		return err
+	}
+	g.pulled.Threads++
+	return g.comment(ctx, t.ID, r.ID, c.ID, c.Author, c.Body, c.CreatedAt)
+}
+
+// GitHubPR returns the pull request a change was pulled from, or store.ErrNotFound.
+func (s *Service) GitHubPR(ctx context.Context, change store.Change) (store.GitHubPR, error) {
+	return s.store.GitHubPR(ctx, change.ID)
+}
