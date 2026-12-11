@@ -47,6 +47,15 @@ is anchored and commented on like any other file.
 change's whole diff. A commit counts as reviewed when it or all of its files are marked. A mark on
 the whole diff is tied to the file's content and lapses when it changes.
 
+**Walkthrough**: a guided tour of a change, written by its author: a title, a summary of why, and
+chapters of stops. One per change.
+
+**Stop**: one step of a walkthrough: a title, prose, an importance (critical, normal, or context),
+and the locations to read, anchored as threads are. A location that could not be re-anchored is
+outdated.
+
+**Tour**: stepping through a walkthrough's stops in the TUI, each shown in its commit or diff.
+
 **Suggestion**: a fenced ```` ```suggestion ```` block in a comment, holding replacement text for
 the anchored lines. Same syntax as GitHub.
 
