@@ -133,6 +133,16 @@ and Ghostty, recognized by their answer to XTVERSION or their environment. A fon
 detected, so elsewhere set `GR_GLYPHS=nerd` if your font is a Nerd Font, or `GR_GLYPHS=ascii` for
 plain ASCII.
 
+## Pull reviews from GitHub
+
+`gr github pull` brings a GitHub pull request's submitted reviews, threads, and comments into the
+current branch's change, through [gh](https://cli.github.com). The pull request defaults to the
+branch's, and is remembered; pass a number, URL, or branch to pick another. Pulling again adds what
+is new, takes edits, and resolves or reopens threads as they were on GitHub since. Threads land on
+their lines by content, and are outdated when the lines are gone. Nothing is sent to GitHub.
+
+`--save FILE` keeps what GitHub returned, and `--from-file FILE` pulls from it instead of GitHub.
+
 ## Config
 
 Settings live in `$XDG_CONFIG_HOME/gr/config.toml`, by default `~/.config/gr/config.toml`, or

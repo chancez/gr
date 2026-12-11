@@ -32,6 +32,23 @@ type Pulled struct {
 	Reopened int `json:"reopened"`
 }
 
+// String says what a pull changed, as "2 reviews, 3 threads, 4 comments (1 outdated), 1 resolved".
+func (p Pulled) String() string {
+	s := fmt.Sprintf("%s, %s, %s", plural(p.Reviews, "review", "reviews"), plural(p.Threads, "thread", "threads"), plural(p.Comments, "comment", "comments"))
+	if p.Outdated > 0 {
+		s += fmt.Sprintf(" (%d outdated)", p.Outdated)
+	}
+	for _, x := range []struct {
+		n    int
+		what string
+	}{{p.Edited, "edited"}, {p.Resolved, "resolved"}, {p.Reopened, "reopened"}} {
+		if x.n > 0 {
+			s += fmt.Sprintf(", %d %s", x.n, x.what)
+		}
+	}
+	return s
+}
+
 // PullGitHub brings a pull request's submitted reviews, threads, and comments into a change, and
 // records the change as the pull request's. Pulling again adds what is new, takes edits, and
 // resolves or reopens a thread that was resolved or reopened on GitHub since. A new thread is
@@ -352,4 +369,42 @@ func (g *gitHubPull) issueComment(ctx context.Context, c github.IssueComment) er
 // GitHubPR returns the pull request a change was pulled from, or store.ErrNotFound.
 func (s *Service) GitHubPR(ctx context.Context, change store.Change) (store.GitHubPR, error) {
 	return s.store.GitHubPR(ctx, change.ID)
+}
+
+// FetchGitHub reads a change's pull request from GitHub, returning the response for github.Parse.
+// The pull request is spec, a number, URL, or branch, else the one the change was pulled from,
+// else its branch's; github.ErrNoPR says the branch has none.
+func (s *Service) FetchGitHub(ctx context.Context, change store.Change, spec string) ([]byte, error) {
+	if spec == "" {
+		linked, err := s.GitHubPR(ctx, change)
+		if err == nil {
+			return github.Fetch(ctx, s.git.Dir, github.PR{Owner: linked.Owner, Name: linked.Name, Number: linked.Number})
+		}
+		if !errors.Is(err, store.ErrNotFound) {
+			return nil, err
+		}
+		if change.Kind != store.KindBranch {
+			return nil, fmt.Errorf("change #%d is not of a branch: name its pull request", change.Seq)
+		}
+		spec = change.Branch
+	}
+	pr, err := github.Find(ctx, s.git.Dir, spec)
+	if err != nil {
+		return nil, err
+	}
+	return github.Fetch(ctx, s.git.Dir, pr)
+}
+
+// PullFromGitHub fetches a change's pull request, as FetchGitHub finds it, and pulls it in.
+func (s *Service) PullFromGitHub(ctx context.Context, change store.Change, spec string) (github.PullRequest, Pulled, error) {
+	data, err := s.FetchGitHub(ctx, change, spec)
+	if err != nil {
+		return github.PullRequest{}, Pulled{}, err
+	}
+	pr, err := github.Parse(data)
+	if err != nil {
+		return github.PullRequest{}, Pulled{}, err
+	}
+	p, err := s.PullGitHub(ctx, change, pr)
+	return pr, p, err
 }

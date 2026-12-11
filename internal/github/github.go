@@ -136,11 +136,17 @@ func Fetch(ctx context.Context, dir string, pr PR) ([]byte, error) {
 		"-F", "number="+strconv.Itoa(pr.Number), "-f", "query="+query)
 }
 
+// ErrNoPR is a branch with no pull request.
+var ErrNoPR = errors.New("no pull request")
+
 // Find looks up the pull request for a branch, a number, or a URL, as gh pr view does, in dir's
 // repository.
 func Find(ctx context.Context, dir, spec string) (PR, error) {
 	out, err := gh(ctx, dir, "pr", "view", spec, "--json", "url", "--jq", ".url")
 	if err != nil {
+		if strings.Contains(err.Error(), "no pull requests found") {
+			return PR{}, fmt.Errorf("%w for %s", ErrNoPR, spec)
+		}
 		return PR{}, err
 	}
 	return ParseURL(strings.TrimSpace(string(out)))

@@ -22,8 +22,8 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md). Decisions and their reasons 
 ## Non-goals for the MVP
 
 - Reviewing uncommitted changes.
-- Syncing or pushing reviews anywhere. GitHub export may come later, so the model stays close to
-  GitHub's.
+- Pushing reviews anywhere. GitHub export may come later, so the model stays close to GitHub's.
+  Pulling from GitHub is ADR 13.
 - Key remapping and colors in the config file. Planned, see below.
 - Neovim integration and quickfix output.
 - Shallow clones. gr refuses them, because the root commit is not available.
