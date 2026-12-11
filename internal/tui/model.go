@@ -135,6 +135,8 @@ const (
 	modePicker
 	// modeFilter is the file filter's prompt.
 	modeFilter
+	// modeLinkPR is the prompt for a GitHub pull request to pull from.
+	modeLinkPR
 )
 
 type model struct {
@@ -475,6 +477,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd := m.switchChange(msg.change)
 		m.setStatus("change #%d follows %s now", msg.change.Seq, msg.change.Branch)
 		return m, cmd
+	case pulledMsg:
+		return m.pulled(msg)
 	case opMsg:
 		if msg.err != nil {
 			m.setError(msg.err)
@@ -562,6 +566,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.searchKey(msg)
 		case modeFilter:
 			return m.fileFilterKey(msg)
+		case modeLinkPR:
+			return m.linkPRKey(msg)
 		case modePicker:
 			return m.pickerKey(msg)
 		}
@@ -580,7 +586,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		m.compose.area, cmd = m.compose.area.Update(msg)
 		return m, cmd
-	case modeSearch, modeFilter:
+	case modeSearch, modeFilter, modeLinkPR:
 		var cmd tea.Cmd
 		m.prompt.area, cmd = m.prompt.area.Update(msg)
 		return m, cmd
@@ -620,6 +626,9 @@ func (m *model) pinned() [][]look.Span {
 	}
 	details := overviewDetails(m.data)
 	if line := m.baseRewrittenLine(); line != nil {
+		details = append(details[:len(details)-1:len(details)-1], line, details[len(details)-1])
+	}
+	if line := m.githubLine(); line != nil {
 		details = append(details[:len(details)-1:len(details)-1], line, details[len(details)-1])
 	}
 	if line := m.newWorkLine(); line != nil {

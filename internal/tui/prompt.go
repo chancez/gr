@@ -9,11 +9,16 @@ import (
 	"github.com/chancez/gr/internal/tui/look"
 )
 
-// prompt is the status line's input, for a search or the file filter: one line of a text area,
+// prompt is the status line's input, for a search, the file filter, or a pull request to link: one line of a text area,
 // edited with vim's modes when vim is on, as the comment box is.
 type prompt struct {
 	area textarea.Model
 	vim  *vimbubble.Modal
+}
+
+// prompting is whether the status line's prompt is open.
+func (m *model) prompting() bool {
+	return m.mode == modeSearch || m.mode == modeFilter || m.mode == modeLinkPR
 }
 
 // openPrompt opens the prompt, labeled label, holding value, in mode md.

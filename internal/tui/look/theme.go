@@ -156,6 +156,8 @@ const (
 	// elFill is blank room between and after controls, which a border they sit in fills with its
 	// line.
 	elFill
+	// elLink is a link out of gr, as to a pull request on GitHub.
+	elLink
 	numElements
 )
 
@@ -192,6 +194,7 @@ var elementNames = [numElements]string{
 	elWarning:               "warning",
 	elButton:                "button",
 	elFill:                  "fill",
+	elLink:                  "link",
 }
 
 // Prop is an option a place asks an element for. The theme defines what each does.
@@ -330,6 +333,7 @@ func New(isDark bool, name string) *Theme {
 		elWarning:               bold(p.attention),
 		elButton:                bold(p.text),
 		elFill:                  lipgloss.NewStyle(),
+		elLink:                  fg(p.accent).Underline(true),
 	}
 	t.surfaces = [numSurfaces]surfaceStyle{
 		Plain:            {},

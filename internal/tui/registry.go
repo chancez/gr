@@ -54,6 +54,9 @@ type pickedSubject struct{}
 // changeSubject is the change under review.
 type changeSubject struct{}
 
+// pullRequestSubject is the GitHub pull request the change was pulled from.
+type pullRequestSubject struct{ pr store.GitHubPR }
+
 // fileSubject is a file of a view, in the sidebar's file list or as its header in a diff.
 type fileSubject struct {
 	inView
@@ -192,6 +195,33 @@ var (
 		Help:    "open a change for the branch's commits since this one closed",
 		Applies: func(m *model, _ changeSubject) bool { return m.data != nil && m.data.newWork > 0 },
 		Run:     func(m *model, _ changeSubject) tea.Cmd { return m.openNewWork() },
+	}
+	actPullGitHub = &interact.Action[*model, changeSubject]{
+		Title: "pull from GitHub",
+		Help:  "pull the pull request's reviews and comments from GitHub",
+		// A branch has its pull request found; anything else, once linked.
+		Applies: func(m *model, _ changeSubject) bool {
+			return m.data != nil && (m.data.change.Kind == store.KindBranch || m.data.github != nil)
+		},
+		Run: cmd[changeSubject](func(m *model) tea.Cmd { return m.pullGitHub("") }),
+	}
+	actLinkGitHub = &interact.Action[*model, changeSubject]{
+		Title:   "link pull request",
+		Help:    "pull reviews from a GitHub pull request named by number or URL",
+		Applies: func(m *model, _ changeSubject) bool { return m.data != nil },
+		Run:     cmd[changeSubject](func(m *model) tea.Cmd { return m.linkGitHub("pull request: ") }),
+	}
+	actOpenPullRequest = &interact.Action[*model, pullRequestSubject]{
+		Title: "open in browser",
+		Run:   func(m *model, s pullRequestSubject) tea.Cmd { return m.openInBrowser(s.pr.URL) },
+	}
+	actPullPullRequest = &interact.Action[*model, pullRequestSubject]{
+		Title: "pull from GitHub",
+		Run:   func(m *model, _ pullRequestSubject) tea.Cmd { return m.pullGitHub("") },
+	}
+	actRelinkPullRequest = &interact.Action[*model, pullRequestSubject]{
+		Title: "link another pull request",
+		Run:   func(m *model, _ pullRequestSubject) tea.Cmd { return m.linkGitHub("pull request: ") },
 	}
 	actSubmit = &interact.Action[*model, changeSubject]{
 		Title: "submit",
@@ -850,6 +880,7 @@ var (
 	uncommittedKind    *interact.Kind[*model, uncommittedSubject]
 	commitKind         *interact.Kind[*model, commitSubject]
 	changeKind         *interact.Kind[*model, changeSubject]
+	pullRequestKind    *interact.Kind[*model, pullRequestSubject]
 	fileKind           *interact.Kind[*model, fileSubject]
 	ignoredKind        *interact.Kind[*model, ignoredSubject]
 	hiddenKind         *interact.Kind[*model, hiddenSubject]
@@ -882,7 +913,10 @@ func init() {
 	commitKind = interact.NewKind(func(s commitSubject) string { return "Commit " + shortSHA(s.view.commit.SHA) },
 		actMarkCommitReviewed, actCommentOnCommit)
 	changeKind = interact.NewKind(func(changeSubject) string { return "Change" },
-		actCommentOnChange, actSubmit, actDiscardDraft, actOpenNewWork)
+		actCommentOnChange, actSubmit, actDiscardDraft, actOpenNewWork, actPullGitHub, actLinkGitHub)
+	pullRequestKind = interact.NewKind(func(s pullRequestSubject) string {
+		return fmt.Sprintf("Pull request %s/%s#%d", s.pr.Owner, s.pr.Name, s.pr.Number)
+	}, actOpenPullRequest, actPullPullRequest, actRelinkPullRequest)
 
 	fileKind = interact.NewKind(fileLabel, actMarkFileReviewed, actCommentOnFile, actOpenFileInEditor, actHideFile, actUnhideFile,
 		actHideFileSpace, actShowFileSpace, actHideAllSpace, actShowAllSpace, actFileWithUncommitted, actFileWithoutUncommitted)
@@ -1252,8 +1286,12 @@ func init() {
 // Drawing marks with it, and actions draw, so it is made in init to break the cycle.
 var commitMentions *interact.Mentions[*model, commitSubject]
 
+// pullRequestMentions is the change's pull request, named in the overview's details.
+var pullRequestMentions *interact.Mentions[*model, pullRequestSubject]
+
 func init() {
 	commitMentions = interact.Mention(commitKind, (*model).commitNamed, interact.Offers(actGoToCommit))
+	pullRequestMentions = interact.Mention(pullRequestKind, (*model).pullRequestNamed)
 }
 
 // Targets: the subjects on screen, each in its place.
@@ -1450,13 +1488,25 @@ func (m *model) commitNamed(sha string) (commitSubject, bool) {
 	return commitSubject{}, false
 }
 
+// pullRequestNamed is the change's pull request, for a mention of it.
+func (m *model) pullRequestNamed(string) (pullRequestSubject, bool) {
+	if m.data == nil || m.data.github == nil {
+		return pullRequestSubject{}, false
+	}
+	return pullRequestSubject{*m.data.github}, true
+}
+
 // mentionAt is the mention drawn at x, y in the last frame, if any.
 func (m *model) mentionAt(x, y int) (interact.Target[*model], bool) {
 	for id, zones := range m.zones {
 		for _, z := range zones {
-			if z.Contains(x, y) {
-				return commitMentions.At(m, id)
+			if !z.Contains(x, y) {
+				continue
 			}
+			if t, ok := commitMentions.At(m, id); ok {
+				return t, true
+			}
+			return pullRequestMentions.At(m, id)
 		}
 	}
 	return interact.Target[*model]{}, false

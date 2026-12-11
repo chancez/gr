@@ -145,6 +145,7 @@ var (
 	addressedButton control
 	unaddressButton control
 	newWorkButton   control
+	pullButton      control
 	editButton      control
 	deleteButton    control
 	deleteReview    control
@@ -185,6 +186,7 @@ func init() {
 	unaddressButton = link(actAddressThread, look.GlyphReopen, "Reopen")
 	// A button, not a quiet link: it is what to do next, alone on its line.
 	newWorkButton = button(actOpenNewWork, look.GlyphNew, "New change")
+	pullButton = button(actPullGitHub, look.GlyphPull, "Pull")
 	editButton = link(actEditComment, look.GlyphEdit, "Edit")
 	deleteButton = link(actDeleteComment, look.GlyphDelete, "Delete")
 	deleteReview = link(actDeleteReview, look.GlyphDelete, "Delete")

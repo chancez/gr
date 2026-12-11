@@ -39,7 +39,7 @@ func (m *model) expireStatus(now time.Time) {
 func (m *model) renderStatus() string {
 	th := m.r.th
 	switch m.mode {
-	case modeSearch, modeFilter:
+	case modeSearch, modeFilter, modeLinkPR:
 		return m.renderPrompt(m.width)
 	case modeVerdict:
 		t := theVerdict.Target(verdictSubject{})

@@ -32,6 +32,13 @@ func (s SHA) Full() Span {
 	return sp(elSHA, string(s))
 }
 
+// Hyperlink is text that links out of gr to url, which the terminal opens, as a pull request's.
+func Hyperlink(text, url string) Span {
+	s := sp(elLink, text)
+	s.url = url
+	return s
+}
+
 // Author is who wrote a comment, a review, or a commit.
 func Author(a store.Author) Span {
 	return sp(elAuthor, a.Name)

@@ -23,6 +23,8 @@ type Span struct {
 	styled func(bg color.Color) string
 	// zone, when set, marks where the span is drawn, for Scan.
 	zone string
+	// url, when set, makes the span a hyperlink the terminal opens.
+	url string
 	// chip draws the span on the Control surface, or ControlSolid when solid, whatever surface it
 	// is drawn on.
 	chip      bool
@@ -126,7 +128,11 @@ func (t *Theme) Render(s Surface, spans ...Span) string {
 		if x.commented {
 			on = Commented
 		}
-		out := t.style(x.el, x.props, on).Render(termtext.Line(text))
+		style := t.style(x.el, x.props, on)
+		if x.url != "" {
+			style = style.Hyperlink(x.url)
+		}
+		out := style.Render(termtext.Line(text))
 		if x.zone != "" {
 			out = markZone(x.zone, out)
 		}

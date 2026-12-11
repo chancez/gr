@@ -50,6 +50,8 @@ type changeData struct {
 	reviews     []store.Review
 	// events are what happened to the change, oldest first.
 	events []store.Event
+	// github is the pull request the change was pulled from, if any.
+	github *store.GitHubPR
 	// diffPlacements is where threads on commits show in the whole diff, by thread id.
 	diffPlacements map[string]store.Location
 	// marks is what the viewer marked reviewed.
@@ -221,6 +223,13 @@ func loadDB(ctx context.Context, svc *review.Service, d *changeData) error {
 		return err
 	}
 	if d.marks, err = svc.Marks(ctx, d.change); err != nil {
+		return err
+	}
+	d.github = nil
+	switch pr, err := svc.GitHubPR(ctx, d.change); {
+	case err == nil:
+		d.github = &pr
+	case !errors.Is(err, store.ErrNotFound):
 		return err
 	}
 	d.draftReviewIDs = map[string]bool{}

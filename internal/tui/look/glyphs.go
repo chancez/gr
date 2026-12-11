@@ -95,6 +95,8 @@ const (
 	// GlyphClose closes what it is on, as a tab; GlyphNew opens another.
 	GlyphClose
 	GlyphNew
+	// GlyphPull brings something in from elsewhere, as reviews from GitHub.
+	GlyphPull
 	numGlyphs
 )
 
@@ -146,6 +148,7 @@ var glyphSets = map[Glyphs][numGlyphs]string{
 		GlyphNo:             "\u2717",
 		GlyphClose:          "\u00d7", // multiplication sign
 		GlyphNew:            "+",
+		GlyphPull:           "\u21e3", // downwards dashed arrow
 	},
 	GlyphsNerd: {
 		// The triangles, not Font Awesome's chevrons, which are drawn wider than their cell and
@@ -183,6 +186,7 @@ var glyphSets = map[Glyphs][numGlyphs]string{
 		GlyphNo:             "\uf00d",
 		GlyphClose:          "\u00d7",
 		GlyphNew:            "+",
+		GlyphPull:           "\uf019", // download
 	},
 }
 
