@@ -650,3 +650,82 @@ func TestChangeListSeesLanded(t *testing.T) {
 		t.Errorf("change lists (-want +got):\n%s", diff)
 	}
 }
+
+func TestWalkthrough(t *testing.T) {
+	e := newCLIEnv(t)
+	e.repo.Write("a.go", gittest.Lines(gittest.Numbered(5)...))
+	e.repo.Commit("root")
+	e.repo.Git("checkout", "-q", "-b", "feature")
+	lines := gittest.Numbered(5)
+	lines[2] = "changed 3"
+	e.repo.Write("a.go", gittest.Lines(lines...))
+	commit := e.repo.Commit("change line 3")
+	file := filepath.Join(t.TempDir(), "walk.json")
+	write := func(s string) {
+		if err := os.WriteFile(file, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	write(`{"title": "x", "chapters": [], "extra": 1}`)
+	if err := e.runErr("Agent", "walkthrough", "set", "-F", file); !strings.Contains(err.Error(), `unknown object member name "extra"`) {
+		t.Errorf("set with an unknown field: %v", err)
+	}
+
+	write(`{
+		"title": "Change line 3",
+		"summary": "Line 3 was wrong.",
+		"chapters": [{"title": "Fix", "stops": [
+			{"title": "The line", "body": "Here.", "importance": "critical",
+			 "locations": [{"commit": "` + commit + `", "path": "a.go", "lines": "3"}]}
+		]}]
+	}`)
+	e.run("Agent", "walkthrough", "set", "-F", file)
+
+	var got walkthroughJSON
+	if err := json.Unmarshal([]byte(e.run("Human", "walkthrough", "show", "--json")), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := walkthroughJSON{
+		Title:     "Change line 3",
+		Summary:   "Line 3 was wrong.",
+		Author:    authorJSON{Name: "Agent"},
+		WrittenOn: 1,
+		Revision:  1,
+		Chapters: []chapterJSON{{
+			Title: "Fix",
+			Stops: []stopJSON{{
+				Title:      "The line",
+				Body:       "Here.",
+				Importance: "critical",
+				Locations: []stopLocationJSON{{locationJSON: locationJSON{
+					Scope: "commit", Revision: 1, Commit: commit, Path: "a.go", Side: "new", StartLine: 3, EndLine: 3,
+					Lines: []string{"changed 3"},
+				}}},
+			}},
+		}},
+	}
+	if diff := cmp.Diff(want, got, cmp.AllowUnexported(stopLocationJSON{}), cmpopts.IgnoreFields(walkthroughJSON{}, "CreatedAt", "UpdatedAt")); diff != "" {
+		t.Errorf("walkthrough show --json (-want +got):\n%s", diff)
+	}
+
+	wantText := `Change line 3
+by Agent, written on revision 1
+
+Line 3 was wrong.
+
+1. Fix
+
+   1.1 The line [critical]
+       at commit ` + commit[:10] + ` a.go:3
+       Here.
+`
+	if diff := cmp.Diff(wantText, e.run("Human", "walkthrough", "show")); diff != "" {
+		t.Errorf("walkthrough show (-want +got):\n%s", diff)
+	}
+
+	e.run("Agent", "walkthrough", "delete")
+	if err := e.runErr("Human", "walkthrough", "show"); !strings.Contains(err.Error(), "has no walkthrough") {
+		t.Errorf("show after delete: %v", err)
+	}
+}

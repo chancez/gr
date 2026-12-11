@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "gr walkthrough",
+  "description": "A guided tour of a change for its reviewers, read with gr walkthrough set. Chapters group stops; a reviewer steps through every stop in order, each shown at its locations in the commit or diff.",
+  "type": "object",
+  "required": ["title", "chapters"],
+  "additionalProperties": false,
+  "properties": {
+    "title": {"type": "string", "description": "What the change does, in a few words."},
+    "summary": {"type": "string", "description": "Markdown: why the change was made, the approach taken, and what was considered and dropped."},
+    "chapters": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["title", "stops"],
+        "additionalProperties": false,
+        "properties": {
+          "title": {"type": "string"},
+          "summary": {"type": "string", "description": "Markdown: what this part of the change is for."},
+          "stops": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["title"],
+              "additionalProperties": false,
+              "properties": {
+                "title": {"type": "string", "description": "The idea the stop explains, not a file name."},
+                "body": {"type": "string", "description": "Markdown: what to see here and why it is so."},
+                "importance": {"enum": ["critical", "normal", "context"], "default": "normal", "description": "critical: where a mistake would matter most. context: background for the stops around it."},
+                "locations": {
+                  "type": "array",
+                  "description": "What to read, in order. A stop without locations is prose only.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "commit": {"type": "string", "description": "A commit in the change. Without it, the location is in the change's whole diff."},
+                      "path": {"type": "string", "description": "A file in the commit or diff, or /COMMIT_MSG for a commit's message. Without it, the whole commit."},
+                      "lines": {"type": "string", "pattern": "^[0-9]+(-[0-9]+)?$", "description": "Line N or range N-M on the side, which must be in the diff. Without it, the whole file."},
+                      "side": {"enum": ["old", "new"], "default": "new", "description": "old for removed lines."}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
