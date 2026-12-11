@@ -150,7 +150,7 @@ commands only find one, and take a change number such as 4 directly.`,
 		return a.checkAgentAuthor(cmd)
 	}
 
-	root.AddCommand(a.reviewCommand(), a.changeCommand(), a.threadsCommand(), a.threadCommand(), a.githubCommand())
+	root.AddCommand(a.reviewCommand(), a.changeCommand(), a.threadsCommand(), a.threadCommand(), a.githubCommand(), a.diffCommand())
 	// What these write is the author's: comments, thread states, marks, and reviews.
 	for _, cmd := range []*cobra.Command{
 		a.commentCommand(),
