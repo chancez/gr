@@ -543,3 +543,70 @@ func TestPlaces(t *testing.T) {
 		t.Errorf("places (-want +got):\n%s", diff)
 	}
 }
+
+func TestWalkthroughs(t *testing.T) {
+	s := open(t)
+	ctx := t.Context()
+	f := setup(t, s)
+	if _, err := s.Walkthrough(ctx, f.change.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("walkthrough before any was set: %v, want ErrNotFound", err)
+	}
+	first, err := s.SetWalkthrough(ctx, store.Walkthrough{ChangeID: f.change.ID, RevisionID: f.revision.ID, Author: agent, Title: "Old"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := store.Walkthrough{
+		ChangeID:   f.change.ID,
+		RevisionID: f.revision.ID,
+		Author:     alice,
+		Title:      "Add walkthroughs",
+		Summary:    "Why.",
+		Chapters: []store.Chapter{{
+			Title:   "Store",
+			Summary: "Where it lives.",
+			Stops: []store.Stop{
+				{
+					Title:      "The table",
+					Body:       "One row per change.",
+					Importance: store.ImportanceCritical,
+					Locations: []store.Location{{
+						Scope:      store.ScopeCommit,
+						RevisionID: f.revision.ID,
+						Commit:     "c1",
+						BlobSHA:    "b1",
+						Anchor: anchor.Anchor{
+							Path:      "a.go",
+							Side:      anchor.SideNew,
+							StartLine: 2,
+							EndLine:   3,
+							Lines:     []string{"x", "y"},
+							Before:    []string{"w"},
+							After:     []string{"z"},
+						},
+					}},
+				},
+				{
+					Title:      "No code",
+					Importance: store.ImportanceContext,
+				},
+			},
+		}},
+	}
+	if _, err := s.SetWalkthrough(ctx, w); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Walkthrough(ctx, f.change.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.ID, w.CreatedAt, w.UpdatedAt = first.ID, t0, t0
+	if diff := cmp.Diff(w, got); diff != "" {
+		t.Errorf("walkthrough (-want +got):\n%s", diff)
+	}
+	if err := s.DeleteWalkthrough(ctx, f.change.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Walkthrough(ctx, f.change.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("walkthrough after delete: %v, want ErrNotFound", err)
+	}
+}

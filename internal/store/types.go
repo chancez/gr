@@ -244,3 +244,43 @@ func (t Thread) Label() string {
 	}
 	return "#" + t.Ref()
 }
+
+// Importance is how much a walkthrough's stop matters to the review.
+type Importance string
+
+const (
+	ImportanceCritical Importance = "critical"
+	ImportanceNormal   Importance = "normal"
+	// ImportanceContext is background for the stops around it.
+	ImportanceContext Importance = "context"
+)
+
+// Walkthrough is a guided tour of a change, written by its author. A change has at most one.
+type Walkthrough struct {
+	ID       string
+	ChangeID string
+	// RevisionID is the revision it was written on, which its locations are anchored to.
+	RevisionID string
+	Author     Author
+	Title      string
+	// Summary is why the change was made, in markdown.
+	Summary   string
+	Chapters  []Chapter
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// Chapter is a group of a walkthrough's stops.
+type Chapter struct {
+	Title   string
+	Summary string
+	Stops   []Stop
+}
+
+// Stop is one step of a walkthrough: what to read and why.
+type Stop struct {
+	Title      string
+	Body       string
+	Importance Importance
+	Locations  []Location
+}

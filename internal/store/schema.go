@@ -210,6 +210,22 @@ CREATE TABLE github_comments (
 	UNIQUE (change_id, node_id)
 );
 `,
+	`
+-- A change's walkthrough, written by its author. Its chapters, stops, and their locations are JSON:
+-- they are only read and replaced whole.
+CREATE TABLE walkthroughs (
+	id           TEXT PRIMARY KEY,
+	change_id    TEXT NOT NULL UNIQUE REFERENCES changes(id) ON DELETE CASCADE,
+	revision_id  TEXT NOT NULL REFERENCES revisions(id),
+	author_name  TEXT NOT NULL,
+	author_email TEXT NOT NULL,
+	title        TEXT NOT NULL,
+	summary      TEXT NOT NULL DEFAULT '',
+	chapters     TEXT NOT NULL,
+	created_at   TEXT NOT NULL,
+	updated_at   TEXT NOT NULL
+);
+`,
 }
 
 // backfills run Go code after the migration with the same index, inside its transaction.
