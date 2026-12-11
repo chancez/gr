@@ -87,3 +87,21 @@ func TestDefaultPath(t *testing.T) {
 		t.Errorf("DefaultPath = %q with GR_CONFIG", got)
 	}
 }
+
+// A repository's files apply over the user's, each setting on its own.
+func TestLoadLayered(t *testing.T) {
+	global := write(t, "[ui]\ntheme = \"colorblind\"\nscrolloff = 3\n[editor]\nvim = true\n")
+	repo := write(t, "[ui]\nscrolloff = 1\n")
+	own := write(t, "[editor]\nvim = false\n")
+	got, err := Load(global, repo, filepath.Join(t.TempDir(), "missing.toml"), own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Config{UI: UI{Theme: "colorblind", Scrolloff: new(1)}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Load = %+v, want %+v", got, want)
+	}
+	if _, err := Load(global, write(t, "[ui]\nscrolloff = -1\n")); err == nil || !strings.Contains(err.Error(), "ui.scrolloff is -1") {
+		t.Errorf("Load with a bad repository setting: %v", err)
+	}
+}

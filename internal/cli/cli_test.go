@@ -12,6 +12,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 
+	"github.com/chancez/gr/internal/config"
 	"github.com/chancez/gr/internal/gittest"
 	"github.com/chancez/gr/internal/tui"
 )
@@ -437,10 +438,11 @@ func TestTUIOptions(t *testing.T) {
 	t.Setenv("GR_CONFIG", path)
 	t.Setenv("GR_THEME", "")
 	t.Setenv("GR_GLYPHS", "nerd")
-	got, err := tuiOptions()
+	c, err := config.Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
+	got := tuiOptions(c)
 	want := tui.Options{Theme: "colorblind", Glyphs: "nerd", Scrolloff: new(2), SidebarWidth: 28, AutoAdvance: true, Vim: true}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("tuiOptions (-want +got):\n%s", diff)
@@ -457,6 +459,23 @@ func TestCommandsReadConfig(t *testing.T) {
 	}
 	if err := e.runErr("me", "threads"); !strings.Contains(err.Error(), "invalid duration") {
 		t.Errorf("gr threads with a bad git.timeout: %v", err)
+	}
+}
+
+// A repository's config files apply over the user's: .gr.toml, then .git/info/gr.toml.
+func TestCommandsReadRepoConfig(t *testing.T) {
+	e := newCLIEnv(t)
+	e.repo.Write("f.txt", "one\n", ".gr.toml", "[git]\ntimeout = \"soon\"\n")
+	e.repo.Commit("root")
+	if err := e.runErr("me", "threads"); !strings.Contains(err.Error(), ".gr.toml") || !strings.Contains(err.Error(), "invalid duration") {
+		t.Errorf("gr threads with a bad git.timeout in .gr.toml: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(e.repo.Dir, ".git", "info", "gr.toml"), []byte("[git]\nbogus = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.repo.Write(".gr.toml", "")
+	if err := e.runErr("me", "threads"); !strings.Contains(err.Error(), "unknown settings git.bogus") {
+		t.Errorf("gr threads with an unknown setting in .git/info/gr.toml: %v", err)
 	}
 }
 

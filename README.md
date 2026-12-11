@@ -136,7 +136,9 @@ plain ASCII.
 ## Config
 
 Settings live in `$XDG_CONFIG_HOME/gr/config.toml`, by default `~/.config/gr/config.toml`, or
-wherever `GR_CONFIG` points. Every setting is optional; an unknown one is an error.
+wherever `GR_CONFIG` points. A repository's `.gr.toml`, at the top of the worktree, to share, then
+`.git/info/gr.toml`, for your own, set any of them over it, one setting at a time. Every setting is
+optional; an unknown one is an error.
 
 ```toml
 [ui]

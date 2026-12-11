@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/chancez/gr/internal/config"
 	"github.com/chancez/gr/internal/git"
 	"github.com/chancez/gr/internal/store"
 )
@@ -36,6 +37,8 @@ type Service struct {
 	stale bool
 	// globalIgnore is the user's ignore file, read before the repository's.
 	globalIgnore string
+	// globalConfig is the user's config file, read before the repository's.
+	globalConfig string
 	// trees is the worktrees as last listed, with the stamp of the files they were listed from.
 	trees struct {
 		sync.Mutex
@@ -47,6 +50,23 @@ type Service struct {
 
 // SetGlobalIgnore sets the user's ignore file, whose patterns apply to every repository.
 func (s *Service) SetGlobalIgnore(path string) { s.globalIgnore = path }
+
+// SetGlobalConfig sets the user's config file, read before the repository's by Config.
+func (s *Service) SetGlobalConfig(path string) { s.globalConfig = path }
+
+// Config reads the settings of the user's config file and the repository's, as they are on disk,
+// so an edit applies on the next read.
+func (s *Service) Config(ctx context.Context) (config.Config, error) {
+	common, err := s.git.CommonDir(ctx)
+	if err != nil {
+		return config.Config{}, err
+	}
+	paths := config.RepoPaths(s.git.Dir, common)
+	if s.globalConfig != "" {
+		paths = append([]string{s.globalConfig}, paths...)
+	}
+	return config.Load(paths...)
+}
 
 // ReadRecorded makes the service read changes as the database has them: Sync and MarkLanded look
 // at nothing in git, and record nothing. It is for commands that only read, where git's word is not

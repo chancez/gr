@@ -1,4 +1,5 @@
-// Package config reads gr's config file, TOML at $XDG_CONFIG_HOME/gr/config.toml.
+// Package config reads gr's config files, TOML: the user's at $XDG_CONFIG_HOME/gr/config.toml,
+// then a repository's.
 package config
 
 import (
@@ -95,32 +96,53 @@ func IgnorePath() (string, error) {
 	return filepath.Join(filepath.Dir(path), "ignore"), nil
 }
 
-// Load reads the config file at path. No file is no settings. A key gr does not know is an error,
-// so a misspelled setting is not silently ignored.
-func Load(path string) (Config, error) {
+// RepoFile is a repository's config file, at the top of the worktree, to share with the
+// repository.
+const RepoFile = ".gr.toml"
+
+// RepoPaths are a repository's config files, in the order they apply: RepoFile at the top of the
+// worktree, then info/gr.toml in the git directory, for settings of one's own.
+func RepoPaths(worktree, gitCommonDir string) []string {
+	return []string{filepath.Join(worktree, RepoFile), filepath.Join(gitCommonDir, "info", "gr.toml")}
+}
+
+// Load reads config files in order, a later file's settings over an earlier's. A missing file has
+// no settings. A key gr does not know is an error, so a misspelled setting is not silently
+// ignored.
+func Load(paths ...string) (Config, error) {
 	var c Config
-	md, err := toml.DecodeFile(path, &c)
+	for _, path := range paths {
+		if err := load(path, &c); err != nil {
+			return Config{}, err
+		}
+	}
+	return c, nil
+}
+
+// load reads the file at path over c.
+func load(path string, c *Config) error {
+	md, err := toml.DecodeFile(path, c)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Config{}, nil
+		return nil
 	}
 	if err != nil {
-		return Config{}, fmt.Errorf("config %s: %w", path, err)
+		return fmt.Errorf("config %s: %w", path, err)
 	}
 	if keys := md.Undecoded(); len(keys) > 0 {
 		names := make([]string, len(keys))
 		for i, k := range keys {
 			names[i] = k.String()
 		}
-		return Config{}, fmt.Errorf("config %s: unknown settings %s", path, strings.Join(names, ", "))
+		return fmt.Errorf("config %s: unknown settings %s", path, strings.Join(names, ", "))
 	}
 	if c.UI.Scrolloff != nil && *c.UI.Scrolloff < 0 {
-		return Config{}, fmt.Errorf("config %s: ui.scrolloff is %d, want 0 or more", path, *c.UI.Scrolloff)
+		return fmt.Errorf("config %s: ui.scrolloff is %d, want 0 or more", path, *c.UI.Scrolloff)
 	}
 	if c.UI.SidebarWidth < 0 {
-		return Config{}, fmt.Errorf("config %s: ui.sidebar_width is %d, want 0 or more", path, c.UI.SidebarWidth)
+		return fmt.Errorf("config %s: ui.sidebar_width is %d, want 0 or more", path, c.UI.SidebarWidth)
 	}
 	if c.Git.Timeout != nil && *c.Git.Timeout < 0 {
-		return Config{}, fmt.Errorf("config %s: git.timeout is %s, want 0 or more", path, time.Duration(*c.Git.Timeout))
+		return fmt.Errorf("config %s: git.timeout is %s, want 0 or more", path, time.Duration(*c.Git.Timeout))
 	}
-	return c, nil
+	return nil
 }

@@ -52,6 +52,9 @@ type app struct {
 	rename *review.Rename
 	// globalIgnore is the user's ignore file, for every service opened.
 	globalIgnore string
+	// globalConfig is the user's config file, and config the settings of it and the repository's.
+	globalConfig string
+	config       config.Config
 }
 
 // Execute runs gr with os.Args and returns the exit code.
@@ -106,10 +109,7 @@ commands only find one, and take a change number such as 4 directly.`,
 		if err != nil {
 			return err
 		}
-		opts, err := tuiOptions()
-		if err != nil {
-			return err
-		}
+		opts := tuiOptions(a.config)
 		opts.Notice, opts.Rename = a.notice, a.rename
 		// Another repository's changes open in tabs through a service of their own, on the same
 		// database and as the same author.
@@ -123,6 +123,7 @@ commands only find one, and take a change number such as 4 directly.`,
 				return nil, err
 			}
 			s.SetGlobalIgnore(a.globalIgnore)
+			s.SetGlobalConfig(a.globalConfig)
 			return s, nil
 		}
 		return tui.Run(cmd.Context(), svc, change, opts)
@@ -140,8 +141,11 @@ commands only find one, and take a change number such as 4 directly.`,
 		if err := a.setupLogging(); err != nil {
 			return err
 		}
-		if err := setGitTimeout(); err != nil {
+		if err := a.loadConfig(cmd.Context()); err != nil {
 			return err
+		}
+		if a.config.Git.Timeout != nil {
+			git.SetTimeout(time.Duration(*a.config.Git.Timeout))
 		}
 		return a.checkAgentAuthor(cmd)
 	}
@@ -238,6 +242,7 @@ func (a *app) service(ctx context.Context) (*review.Service, error) {
 		return nil, err
 	}
 	a.svc.SetGlobalIgnore(a.globalIgnore)
+	a.svc.SetGlobalConfig(a.globalConfig)
 	return a.svc, nil
 }
 
@@ -482,32 +487,26 @@ func plural(n int, one, many string) string {
 	return fmt.Sprintf("%d %s", n, many)
 }
 
-// setGitTimeout bounds each git command by the config file's git.timeout, when it sets one.
-func setGitTimeout() error {
-	path, err := config.DefaultPath()
-	if err != nil {
+// loadConfig reads the user's config file, then the repository's, if gr runs in one.
+func (a *app) loadConfig(ctx context.Context) error {
+	var err error
+	if a.globalConfig, err = config.DefaultPath(); err != nil {
 		return err
 	}
-	c, err := config.Load(path)
-	if err != nil {
-		return err
+	paths := []string{a.globalConfig}
+	if g, err := git.Open(ctx, a.dir); err == nil {
+		common, err := g.CommonDir(ctx)
+		if err != nil {
+			return err
+		}
+		paths = append(paths, config.RepoPaths(g.Dir, common)...)
 	}
-	if c.Git.Timeout != nil {
-		git.SetTimeout(time.Duration(*c.Git.Timeout))
-	}
-	return nil
+	a.config, err = config.Load(paths...)
+	return err
 }
 
-// tuiOptions are the TUI's settings: the config file's, under GR_THEME and GR_GLYPHS.
-func tuiOptions() (tui.Options, error) {
-	path, err := config.DefaultPath()
-	if err != nil {
-		return tui.Options{}, err
-	}
-	c, err := config.Load(path)
-	if err != nil {
-		return tui.Options{}, err
-	}
+// tuiOptions are the TUI's settings: the config files', under GR_THEME and GR_GLYPHS.
+func tuiOptions(c config.Config) tui.Options {
 	opts := tui.Options{
 		Theme:            c.UI.Theme,
 		Glyphs:           c.UI.Glyphs,
@@ -523,5 +522,5 @@ func tuiOptions() (tui.Options, error) {
 	if v := os.Getenv("GR_GLYPHS"); v != "" {
 		opts.Glyphs = v
 	}
-	return opts, nil
+	return opts
 }
