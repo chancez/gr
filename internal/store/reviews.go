@@ -26,21 +26,34 @@ func (q queries) CreateSubmittedReview(ctx context.Context, changeID, revisionID
 		Verdict: verdict})
 }
 
+// ImportReview creates a review made elsewhere, submitted when it was, as one pulled from GitHub.
+func (q queries) ImportReview(ctx context.Context, r Review) (Review, error) {
+	r.State, r.CreatedAt = ReviewSubmitted, r.SubmittedAt
+	return q.insertReview(ctx, r)
+}
+
+// insertReview inserts a review made now, or at its CreatedAt and SubmittedAt if they are set.
 func (q queries) insertReview(ctx context.Context, r Review) (Review, error) {
 	seq, err := q.nextSeq(ctx, "reviews", "change_id", r.ChangeID)
 	if err != nil {
 		return Review{}, err
 	}
 	now := q.now()
-	r.ID, r.Seq, r.CreatedAt, r.UpdatedAt = newID(), seq, now, now
+	r.ID, r.Seq = newID(), seq
+	if r.CreatedAt.IsZero() {
+		r.CreatedAt = now
+	}
+	r.UpdatedAt = r.CreatedAt
 	var submitted any
 	if r.State == ReviewSubmitted {
-		r.SubmittedAt = now
-		submitted = formatTime(now)
+		if r.SubmittedAt.IsZero() {
+			r.SubmittedAt = now
+		}
+		submitted = formatTime(r.SubmittedAt)
 	}
 	_, err = q.q.ExecContext(ctx, `INSERT INTO reviews (`+reviewColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.ID, r.ChangeID, r.RevisionID, r.Seq, r.Author.Name, r.Author.Email, r.State, r.Verdict, r.Body,
-		formatTime(now), formatTime(now), submitted)
+		formatTime(r.CreatedAt), formatTime(r.UpdatedAt), submitted)
 	if err != nil {
 		return Review{}, fmt.Errorf("create review: %w", err)
 	}

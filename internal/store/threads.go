@@ -71,7 +71,8 @@ func locationArgs(l Location) ([]any, error) {
 }
 
 // CreateThread inserts a thread, assigning its id, seq, and timestamps.
-// A Thread with a Seq keeps it, as summary threads do; otherwise the next number is allocated.
+// A Thread with a Seq keeps it, as summary threads do; otherwise the next number is allocated. A
+// Thread with a CreatedAt keeps it, as one pulled from elsewhere does.
 func (q queries) CreateThread(ctx context.Context, t Thread) (Thread, error) {
 	if t.Seq == 0 {
 		seq, err := q.nextSeq(ctx, "threads", "change_id", t.ChangeID)
@@ -80,8 +81,10 @@ func (q queries) CreateThread(ctx context.Context, t Thread) (Thread, error) {
 		}
 		t.Seq = seq
 	}
-	now := q.now()
-	t.ID, t.CreatedAt, t.UpdatedAt = newID(), now, now
+	if t.CreatedAt.IsZero() {
+		t.CreatedAt = q.now()
+	}
+	t.ID, t.UpdatedAt = newID(), t.CreatedAt
 	if t.State == "" {
 		t.State = ThreadOpen
 	}
@@ -91,7 +94,7 @@ func (q queries) CreateThread(ctx context.Context, t Thread) (Thread, error) {
 	}
 	args := append([]any{t.ID, t.ChangeID, t.Seq, t.RevisionID, t.ReviewID, t.State, t.StateBy.Name,
 		t.StateBy.Email, formatNullTime(t.StateAt), t.Outdated}, loc...)
-	args = append(args, formatTime(now), formatTime(now), t.Summary)
+	args = append(args, formatTime(t.CreatedAt), formatTime(t.UpdatedAt), t.Summary)
 	_, err = q.q.ExecContext(ctx, `INSERT INTO threads (`+threadInsertColumns+`) VALUES (`+placeholders(len(args))+`)`, args...)
 	if err != nil {
 		return Thread{}, fmt.Errorf("create thread: %w", err)
@@ -104,16 +107,17 @@ func (q queries) CreateThread(ctx context.Context, t Thread) (Thread, error) {
 func SummarySeq(reviewSeq int) int { return -reviewSeq }
 
 // CreateSummaryThread starts the thread holding a submitted review's summary, with the summary as
-// its first comment.
+// its first comment, both made when the review was submitted.
 func (q queries) CreateSummaryThread(ctx context.Context, r Review) (Thread, error) {
 	t, err := q.CreateThread(ctx, Thread{
 		ChangeID: r.ChangeID, RevisionID: r.RevisionID, ReviewID: r.ID, Summary: true, Seq: SummarySeq(r.Seq),
-		Location: Location{Scope: ScopeChange, RevisionID: r.RevisionID},
+		Location: Location{Scope: ScopeChange, RevisionID: r.RevisionID}, CreatedAt: r.SubmittedAt,
 	})
 	if err != nil {
 		return Thread{}, err
 	}
-	if _, err := q.AddComment(ctx, Comment{ThreadID: t.ID, ReviewID: r.ID, Author: r.Author, Body: r.Body}); err != nil {
+	c := Comment{ThreadID: t.ID, ReviewID: r.ID, Author: r.Author, Body: r.Body, CreatedAt: r.SubmittedAt}
+	if _, err := q.AddComment(ctx, c); err != nil {
 		return Thread{}, err
 	}
 	return t, nil
@@ -238,16 +242,19 @@ func scanComment(row interface{ Scan(...any) error }) (Comment, error) {
 	return c, err
 }
 
-// AddComment inserts a comment, assigning its id and timestamps.
+// AddComment inserts a comment, assigning its id and timestamps. A Comment with a CreatedAt keeps
+// it, as one pulled from elsewhere does.
 func (q queries) AddComment(ctx context.Context, c Comment) (Comment, error) {
-	now := q.now()
-	c.ID, c.CreatedAt, c.UpdatedAt = newID(), now, now
+	if c.CreatedAt.IsZero() {
+		c.CreatedAt = q.now()
+	}
+	c.ID, c.UpdatedAt = newID(), c.CreatedAt
 	var reviewID any
 	if c.ReviewID != "" {
 		reviewID = c.ReviewID
 	}
 	_, err := q.q.ExecContext(ctx, `INSERT INTO comments (`+commentColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.ID, c.ThreadID, reviewID, c.Author.Name, c.Author.Email, c.Body, formatTime(now), formatTime(now))
+		c.ID, c.ThreadID, reviewID, c.Author.Name, c.Author.Email, c.Body, formatTime(c.CreatedAt), formatTime(c.UpdatedAt))
 	if err != nil {
 		return Comment{}, fmt.Errorf("add comment: %w", err)
 	}
