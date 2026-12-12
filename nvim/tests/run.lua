@@ -1,7 +1,8 @@
 -- Runs the specs in this directory: nvim --headless -u NONE -l nvim/tests/run.lua [name filter]
 -- GR_BIN is the gr to test, by default the one on PATH.
 local here = vim.fs.dirname(vim.fs.abspath(debug.getinfo(1, "S").source:sub(2)))
-vim.opt.rtp:prepend(vim.fs.dirname(here))
+-- The plugin is the repository's root, two up from here.
+vim.opt.rtp:prepend(vim.fs.dirname(vim.fs.dirname(here)))
 package.path = here .. "/?.lua;" .. package.path
 
 -- Never the user's git config, database, or gr config; and gr must not take this for an agent.

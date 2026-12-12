@@ -41,7 +41,8 @@ never touch `store` or `git` directly, so the CLI and TUI behave the same.
   open. UUIDv7 keys; revisions and threads also get a sequence number within their change (ADR 4).
 - `internal/git`: shells out to `git` (ADR 2) and parses unified diffs. Diffs load lazily (ADR 9).
 - `internal/cli`: commands and their human and JSON output.
-- `nvim`: the Neovim plugin. It runs the CLI with `--json`, as any editor would, and maps buffer
+- `lua`, `plugin`: the Neovim plugin, at the root so plugin managers load it as it is; its README
+  and specs are in `nvim`. It runs the CLI with `--json`, as any editor would, and maps buffer
   lines onto committed files, read with `git cat-file`, by `vim.diff`.
 
 The TUI polls `PRAGMA data_version` to reload when another process writes.

@@ -9,14 +9,13 @@ mode otherwise.
 
 ## Install
 
-The plugin lives in this repository's `nvim` directory. No keys are mapped; `keys` below is
-lazy.nvim's field, beside `opts`, which goes to `setup()`. With lazy.nvim, from a clone:
+With lazy.nvim:
 
 ```lua
 {
-  dir = "~/projects/gr/nvim",
-  -- The module opts goes to, which lazy.nvim cannot tell from a directory named nvim.
-  main = "gr",
+  "chancez/gr",
+  -- Load at startup, so files show their threads without a :Gr first.
+  lazy = false,
   opts = {},
   keys = {
     { "<leader>gc", ":Gr comment<cr>", mode = { "n", "x" }, desc = "gr: comment on the line or selection" },
@@ -29,35 +28,20 @@ lazy.nvim's field, beside `opts`, which goes to `setup()`. With lazy.nvim, from 
     { "<leader>ge", "<cmd>Gr expand<cr>", desc = "gr: show all of the thread here, or less" },
     { "<leader>gT", "<cmd>Gr threads<cr>", desc = "gr: unresolved threads to quickfix" },
     { "<leader>gh", "<cmd>Gr toggle<cr>", desc = "gr: show or hide comments" },
-    { "<leader>gw", "<cmd>Gr wrap<cr>", desc = "gr: wrap comments, or not" },
     { "<leader>gx", "<cmd>Gr show<cr>", desc = "gr: show unresolved, all, or resolved threads" },
+    { "<leader>gw", "<cmd>Gr wrap<cr>", desc = "gr: wrap comments, or not" },
     { "<leader>gd", "<cmd>Gr diff<cr>", desc = "gr: the change's diff" },
     { "<leader>gm", "<cmd>Gr mark<cr>", desc = "gr: mark the file reviewed" },
     { "<leader>gS", "<cmd>Gr submit<cr>", desc = "gr: submit the review" },
     { "]t", "<cmd>Gr next<cr>", desc = "gr: next thread" },
     { "[t", "<cmd>Gr prev<cr>", desc = "gr: previous thread" },
   },
-  -- Load at startup, so files show their threads without a :Gr first.
-  lazy = false,
 }
 ```
 
-Or from GitHub, adding the directory to the runtimepath, with the same `keys`:
-
-```lua
-{
-  "chancez/gr",
-  config = function(plugin, opts)
-    vim.opt.rtp:append(plugin.dir .. "/nvim")
-    require("gr").setup(opts)
-  end,
-  opts = {},
-  keys = {
-    -- as above
-  },
-  lazy = false,
-}
-```
+No keys are mapped by default; `keys` is lazy.nvim's, and `opts` goes to `setup()`. Any other
+plugin manager works the same way, as the plugin is at the repository's root. It needs `gr` on
+your PATH, as the top-level README installs it.
 
 `:Gr comment` uses `:`, not `<cmd>`, so in visual mode it gets the selected range.
 

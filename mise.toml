@@ -55,7 +55,7 @@ run = """
 set -eu
 go fmt ./...
 if command -v stylua >/dev/null; then
-  stylua --config-path nvim/.stylua.toml nvim
+  stylua --config-path nvim/.stylua.toml lua plugin nvim
 fi
 """
 

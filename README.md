@@ -212,8 +212,9 @@ show of how many. Hiding lasts as long as the tab.
 
 ## In Neovim
 
-[nvim/](nvim/README.md) is a plugin to comment from the buffers of a change's files and see its
-threads there, drafts included.
+The repository is a Neovim plugin too, installed as `{ "chancez/gr" }`: comment from the buffers
+of a change's files and see its threads there, drafts included. [nvim/README.md](nvim/README.md)
+covers it.
 
 ## For agents
 
