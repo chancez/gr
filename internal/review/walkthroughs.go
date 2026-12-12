@@ -16,6 +16,8 @@ type NewWalkthrough struct {
 	Title    string
 	Summary  string
 	Chapters []NewChapter
+	// Conclusion is the tour's last page, if any.
+	Conclusion string
 }
 
 // NewChapter is a group of a new walkthrough's stops.
@@ -119,6 +121,7 @@ func (s *Service) setWalkthrough(ctx context.Context, change store.Change, nw Ne
 		Author:     s.author,
 		Title:      strings.TrimSpace(nw.Title),
 		Summary:    nw.Summary,
+		Conclusion: nw.Conclusion,
 	}
 	var problems []string
 	if w.Title == "" {

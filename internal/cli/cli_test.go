@@ -675,6 +675,7 @@ func TestWalkthrough(t *testing.T) {
 	write(`{
 		"title": "Change line 3",
 		"summary": "Line 3 was wrong.",
+		"conclusion": "Check line 3.",
 		"chapters": [{"title": "Fix", "stops": [
 			{"title": "The line", "body": "Here.", "importance": "critical",
 			 "locations": [{"commit": "` + commit + `", "path": "a.go", "lines": "3"}]}
@@ -687,11 +688,12 @@ func TestWalkthrough(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := walkthroughJSON{
-		Title:     "Change line 3",
-		Summary:   "Line 3 was wrong.",
-		Author:    authorJSON{Name: "Agent"},
-		WrittenOn: 1,
-		Revision:  1,
+		Title:      "Change line 3",
+		Summary:    "Line 3 was wrong.",
+		Conclusion: "Check line 3.",
+		Author:     authorJSON{Name: "Agent"},
+		WrittenOn:  1,
+		Revision:   1,
 		Chapters: []chapterJSON{{
 			Title: "Fix",
 			Stops: []stopJSON{{
@@ -719,6 +721,9 @@ Line 3 was wrong.
    1.1 The line [critical]
        at commit ` + commit[:10] + ` a.go:3
        Here.
+
+Wrapping up
+   Check line 3.
 `
 	if diff := cmp.Diff(wantText, e.run("Human", "walkthrough", "show")); diff != "" {
 		t.Errorf("walkthrough show (-want +got):\n%s", diff)

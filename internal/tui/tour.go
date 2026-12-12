@@ -12,8 +12,9 @@ import (
 	"github.com/chancez/gr/internal/tui/look"
 )
 
-// tour is where a tour of the change's walkthrough is: at its introduction when stop is -1, else
-// at location loc of stop, or at the stop alone when it has no locations.
+// tour is where a tour of the change's walkthrough is: at its introduction when stop is -1, at its
+// conclusion when stop is one past its last, else at location loc of stop, or at the stop alone
+// when it has no locations.
 type tour struct {
 	stop int
 	loc  int
@@ -36,7 +37,7 @@ func (m *model) stepTour(dir int) {
 	}
 	t := *m.tour
 	locs := func(stop int) int {
-		if stop < 0 {
+		if stop < 0 || stop >= len(w.Stops) {
 			return 1
 		}
 		return max(len(w.Stops[stop].Locations), 1)
@@ -49,7 +50,7 @@ func (m *model) stepTour(dir int) {
 		t.stop--
 		t.loc = locs(t.stop) - 1
 	}
-	if t.stop >= len(w.Stops) {
+	if t.stop > lastStep(w) {
 		m.setStatus("that was the walkthrough's last stop; ; ends the tour")
 		return
 	}
@@ -82,8 +83,8 @@ func (m *model) clampTour() {
 		m.tour = nil
 		return
 	}
-	t.stop = min(t.stop, len(w.Stops)-1)
-	if t.stop >= 0 {
+	t.stop = min(t.stop, lastStep(w))
+	if t.stop >= 0 && t.stop < len(w.Stops) {
 		t.loc = min(t.loc, max(len(w.Stops[t.stop].Locations)-1, 0))
 	}
 }
@@ -92,11 +93,11 @@ func (m *model) clampTour() {
 // lines selected in their commit or diff.
 func (m *model) showTourStep() {
 	m.relayout(false)
-	t := m.tour
-	if t.stop < 0 {
+	t, w := m.tour, m.data.walkthrough
+	if t.stop < 0 || t.stop >= len(w.Stops) {
 		return
 	}
-	st := m.data.walkthrough.Stops[t.stop]
+	st := w.Stops[t.stop]
 	if t.loc < len(st.Locations) {
 		m.openLocation(st.Locations[t.loc])
 	}
@@ -197,7 +198,7 @@ func (m *model) openLocation(lv review.LocationView) {
 // goToStop moves the tour to stop i, or its introduction for -1, starting it if needed.
 func (m *model) goToStop(i int) {
 	w := m.data.walkthrough
-	if w == nil || i < -1 || i >= len(w.Stops) {
+	if w == nil || i < -1 || i > lastStep(w) {
 		return
 	}
 	if m.tour == nil {
@@ -241,8 +242,11 @@ func (m *model) tourBar(width int) [][]look.Span {
 			step(i, fmt.Sprint(i+1))
 		}
 	}
+	if w.Conclusion != "" {
+		step(len(w.Stops), "Wrap-up")
+	}
 	nav := m.controls("tour", modeNormal, theApp.Target(appSubject{}),
-		prevStop.disabledIf(t.stop < 0), nextStop.disabledIf(t.stop >= len(w.Stops)-1), endTour)
+		prevStop.disabledIf(t.stop < 0), nextStop.disabledIf(t.stop >= lastStep(w)), endTour)
 	items = append(items, append([]look.Span{look.Fill(2)}, nav...))
 	var lines [][]look.Span
 	var line []look.Span
@@ -273,6 +277,9 @@ func (m *model) tourText(width, maxLines int) [][]look.Span {
 			notes = append(notes, []look.Span{look.Warning("written for an earlier revision; its code may have changed since")})
 		}
 		body = w.Summary
+	} else if t.stop >= len(w.Stops) {
+		head = []look.Span{look.Heading("Wrapping up"), look.Muted(fmt.Sprintf("  after %d stops", len(w.Stops)))}
+		body = w.Conclusion
 	} else {
 		st := w.Stops[t.stop]
 		ch := w.Chapters[st.Chapter]
@@ -311,6 +318,15 @@ func (m *model) tourText(width, maxLines int) [][]look.Span {
 		lines[i] = append([]look.Span{look.Rule(), look.Default(" ")}, l...)
 	}
 	return lines
+}
+
+// lastStep is the tour's last step: the conclusion, when the walkthrough has one, else its last
+// stop.
+func lastStep(w *review.WalkthroughView) int {
+	if w.Conclusion != "" {
+		return len(w.Stops)
+	}
+	return len(w.Stops) - 1
 }
 
 // firstOfChapter is the index of a chapter's first stop.

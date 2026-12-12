@@ -54,8 +54,8 @@ type pickedSubject struct{}
 // changeSubject is the change under review.
 type changeSubject struct{}
 
-// stopSubject is a stop of the change's walkthrough, by its index in its stops, or -1 for its
-// introduction.
+// stopSubject is a step of the tour of the change's walkthrough: a stop, by its index in its stops,
+// -1 for its introduction, or one past its last stop for its conclusion.
 type stopSubject struct{ stop int }
 
 // pullRequestSubject is the GitHub pull request the change was pulled from.
@@ -931,12 +931,7 @@ func init() {
 		actMarkCommitReviewed, actCommentOnCommit)
 	changeKind = interact.NewKind(func(changeSubject) string { return "Change" },
 		actCommentOnChange, actSubmit, actDiscardDraft, actOpenNewWork, actPullGitHub, actLinkGitHub)
-	stopKind = interact.NewKind(func(s stopSubject) string {
-		if s.stop < 0 {
-			return "Walkthrough introduction"
-		}
-		return "Stop " + strconv.Itoa(s.stop+1)
-	}, actGoToStop)
+	stopKind = interact.NewKind(func(stopSubject) string { return "Walkthrough stop" }, actGoToStop)
 	pullRequestKind = interact.NewKind(func(s pullRequestSubject) string {
 		return fmt.Sprintf("Pull request %s/%s#%d", s.pr.Owner, s.pr.Name, s.pr.Number)
 	}, actOpenPullRequest, actPullPullRequest, actRelinkPullRequest)

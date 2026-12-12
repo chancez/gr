@@ -264,10 +264,13 @@ type Walkthrough struct {
 	Author     Author
 	Title      string
 	// Summary is why the change was made, in markdown.
-	Summary   string
-	Chapters  []Chapter
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Summary  string
+	Chapters []Chapter
+	// Conclusion is the tour's last page, in markdown: what to check before approving, and what is
+	// left for later.
+	Conclusion string
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 // Chapter is a group of a walkthrough's stops.

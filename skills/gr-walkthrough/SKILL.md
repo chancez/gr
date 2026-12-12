@@ -35,10 +35,14 @@ approach, the alternatives dropped, and where a mistake would hurt.
      code; leave out `commit` to point at the change's whole diff when several commits built it.
      Lines must be in the diff, as for `gr comment`; use `"side": "old"` for removed lines.
    - Mechanical changes (renames, generated files, lockfiles) get one `context` stop or none.
+   - `conclusion`: the tour's last page. What to check before approving, what you left for later
+     or out of scope, and known limitations or risks. Say what a reviewer should verify, not a
+     recap of the stops.
 3. **Set it**: `GR_AUTHOR=Claude gr walkthrough set -F walk.json`. gr lists every bad location at
    once; fix them all and set it again. Setting again replaces the walkthrough, so update it the
    same way after new commits.
 4. **Check it reads**: `gr walkthrough show`.
 
 **Done** when the walkthrough is set, every stop's location points at lines that show its idea,
-and a reviewer who reads only the summary knows why the change exists.
+a reviewer who reads only the summary knows why the change exists, and the conclusion says what
+is left to check.

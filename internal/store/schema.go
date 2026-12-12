@@ -226,6 +226,10 @@ CREATE TABLE walkthroughs (
 	updated_at   TEXT NOT NULL
 );
 `,
+	`
+-- A walkthrough's last page: what to check before approving, and what is left for later.
+ALTER TABLE walkthroughs ADD COLUMN conclusion TEXT NOT NULL DEFAULT '';
+`,
 }
 
 // backfills run Go code after the migration with the same index, inside its transaction.

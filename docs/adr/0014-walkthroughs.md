@@ -17,6 +17,8 @@ the risk is.
 - **The author writes it.** gr calls no LLM. An agent writes a walkthrough as JSON and hands it to
   `gr walkthrough set`; the `gr-walkthrough` skill says what to put in it. `gr walkthrough schema`
   prints the format.
+- **It opens and closes.** A summary of why comes first and a conclusion last: what to check
+  before approving, and what is left for later.
 - **One per change.** Setting it again replaces it. It records its author and the revision it was
   written on.
 - **Stops anchor like threads.** A stop's locations are captured as thread anchors are (ADR 5): a

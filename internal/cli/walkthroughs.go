@@ -22,9 +22,10 @@ var walkthroughSchema string
 
 // walkthroughInput is what gr walkthrough set reads, as walkthrough.schema.json describes.
 type walkthroughInput struct {
-	Title    string         `json:"title"`
-	Summary  string         `json:"summary"`
-	Chapters []chapterInput `json:"chapters"`
+	Title      string         `json:"title"`
+	Summary    string         `json:"summary"`
+	Chapters   []chapterInput `json:"chapters"`
+	Conclusion string         `json:"conclusion"`
 }
 
 type chapterInput struct {
@@ -54,7 +55,7 @@ func parseWalkthrough(data []byte) (review.NewWalkthrough, error) {
 	if err := json.Unmarshal(data, &in, json.RejectUnknownMembers(true)); err != nil {
 		return review.NewWalkthrough{}, fmt.Errorf("read walkthrough: %w; see gr walkthrough schema", err)
 	}
-	nw := review.NewWalkthrough{Title: in.Title, Summary: in.Summary}
+	nw := review.NewWalkthrough{Title: in.Title, Summary: in.Summary, Conclusion: in.Conclusion}
 	for ci, c := range in.Chapters {
 		nc := review.NewChapter{Title: c.Title, Summary: c.Summary}
 		for si, s := range c.Stops {
@@ -84,8 +85,10 @@ type walkthroughJSON struct {
 	WrittenOn int           `json:"written_on"`
 	Revision  int           `json:"revision"`
 	Chapters  []chapterJSON `json:"chapters"`
-	CreatedAt time.Time     `json:"created_at"`
-	UpdatedAt time.Time     `json:"updated_at"`
+	// Conclusion is the tour's last page.
+	Conclusion string    `json:"conclusion,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 type chapterJSON struct {
@@ -114,14 +117,15 @@ func (l *lookups) walkthrough(ctx context.Context, w review.WalkthroughView) (wa
 		return walkthroughJSON{}, err
 	}
 	out := walkthroughJSON{
-		Title:     w.Title,
-		Summary:   w.Summary,
-		Author:    toAuthor(w.Author),
-		WrittenOn: written,
-		Revision:  w.Revision.Seq,
-		Chapters:  []chapterJSON{},
-		CreatedAt: w.CreatedAt,
-		UpdatedAt: w.UpdatedAt,
+		Title:      w.Title,
+		Summary:    w.Summary,
+		Author:     toAuthor(w.Author),
+		WrittenOn:  written,
+		Revision:   w.Revision.Seq,
+		Chapters:   []chapterJSON{},
+		Conclusion: w.Conclusion,
+		CreatedAt:  w.CreatedAt,
+		UpdatedAt:  w.UpdatedAt,
 	}
 	for _, c := range w.Chapters {
 		out.Chapters = append(out.Chapters, chapterJSON{Title: c.Title, Summary: c.Summary, Stops: []stopJSON{}})
@@ -311,5 +315,8 @@ func printWalkthrough(w io.Writer, out walkthroughJSON) {
 				fmt.Fprintf(w, "%s\n", indent(b, "       "))
 			}
 		}
+	}
+	if c := strings.TrimSpace(out.Conclusion); c != "" {
+		fmt.Fprintf(w, "\nWrapping up\n%s\n", indent(c, "   "))
 	}
 }

@@ -32,8 +32,9 @@ func TestTour(t *testing.T) {
 	}
 	head := strings.TrimSpace(e.repo.Git("rev-parse", "HEAD"))
 	if _, err := agent.SetWalkthrough(ctx, e.chg, review.NewWalkthrough{
-		Title:   "Say hello",
-		Summary: "Hi was too curt.",
+		Title:      "Say hello",
+		Summary:    "Hi was too curt.",
+		Conclusion: "Check the greeting reads well.",
 		Chapters: []review.NewChapter{{
 			Title:   "Greeting",
 			Summary: "What it prints.",
@@ -55,7 +56,7 @@ func TestTour(t *testing.T) {
 	// Its button starts the tour, at its introduction.
 	e.click("pinned", "tour the walkthrough: next stop")
 	if s := e.screen(); !strings.Contains(s, "Say hello  by Agent, 2 stops") || !strings.Contains(s, "Hi was too curt.") ||
-		!strings.Contains(s, "Walkthrough  Intro   Greeting  1   2     Prev ,   Next .   x End ;") {
+		!strings.Contains(s, "Walkthrough  Intro   Greeting  1   2   Wrap-up     Prev ,   Next .   x End ;") {
 		t.Errorf("the tour does not open on its introduction:\n%s", s)
 	}
 	at := e.m.current
@@ -118,11 +119,16 @@ func TestTour(t *testing.T) {
 		t.Errorf("commenting left the tour at %+v, want stop 2", e.m.tour)
 	}
 
+	// After the last stop, the conclusion.
+	e.press(".")
+	if s := e.screen(); !strings.Contains(s, "Wrapping up  after 2 stops") || !strings.Contains(s, "Check the greeting reads well.") {
+		t.Errorf("the tour does not end on its conclusion:\n%s", s)
+	}
 	e.press(".")
 	if !strings.Contains(e.m.status, "last stop") {
-		t.Errorf("past the last stop, status %q", e.m.status)
+		t.Errorf("past the conclusion, status %q", e.m.status)
 	}
-	e.press(",")
+	e.press(",", ",")
 	if e.m.tour.stop != 0 {
 		t.Errorf("back went to stop %d, want 1", e.m.tour.stop+1)
 	}

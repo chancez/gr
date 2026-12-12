@@ -102,7 +102,8 @@ func decodeChapters(text string) ([]Chapter, error) {
 	return chapters, nil
 }
 
-const walkthroughColumns = `id, change_id, revision_id, author_name, author_email, title, summary, chapters, created_at, updated_at`
+const walkthroughColumns = `id, change_id, revision_id, author_name, author_email, title, summary, chapters, created_at, updated_at,
+	conclusion`
 
 // SetWalkthrough stores a change's walkthrough, replacing the one it had. The replaced one's
 // creation time is kept.
@@ -119,12 +120,13 @@ func (q queries) SetWalkthrough(ctx context.Context, w Walkthrough) (Walkthrough
 		return Walkthrough{}, err
 	}
 	_, err = q.q.ExecContext(ctx,
-		`INSERT INTO walkthroughs (`+walkthroughColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO walkthroughs (`+walkthroughColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (change_id) DO UPDATE SET revision_id = excluded.revision_id,
 		author_name = excluded.author_name, author_email = excluded.author_email, title = excluded.title,
-		summary = excluded.summary, chapters = excluded.chapters, updated_at = excluded.updated_at`,
+		summary = excluded.summary, chapters = excluded.chapters, updated_at = excluded.updated_at,
+		conclusion = excluded.conclusion`,
 		w.ID, w.ChangeID, w.RevisionID, w.Author.Name, w.Author.Email, w.Title, w.Summary, chapters,
-		formatTime(w.CreatedAt), formatTime(w.UpdatedAt))
+		formatTime(w.CreatedAt), formatTime(w.UpdatedAt), w.Conclusion)
 	if err != nil {
 		return Walkthrough{}, fmt.Errorf("set walkthrough: %w", err)
 	}
@@ -137,7 +139,7 @@ func (q queries) Walkthrough(ctx context.Context, changeID string) (Walkthrough,
 	var chapters string
 	err := q.q.QueryRowContext(ctx, `SELECT `+walkthroughColumns+` FROM walkthroughs WHERE change_id = ?`, changeID).
 		Scan(&w.ID, &w.ChangeID, &w.RevisionID, &w.Author.Name, &w.Author.Email, &w.Title, &w.Summary, &chapters,
-			scanTime(&w.CreatedAt), scanTime(&w.UpdatedAt))
+			scanTime(&w.CreatedAt), scanTime(&w.UpdatedAt), &w.Conclusion)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Walkthrough{}, ErrNotFound
 	}

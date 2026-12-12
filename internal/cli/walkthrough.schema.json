@@ -8,6 +8,7 @@
   "properties": {
     "title": {"type": "string", "description": "What the change does, in a few words."},
     "summary": {"type": "string", "description": "Markdown: why the change was made, the approach taken, and what was considered and dropped."},
+    "conclusion": {"type": "string", "description": "Markdown: the tour's last page. What to check before approving, what is left for later or out of scope, and known limitations."},
     "chapters": {
       "type": "array",
       "minItems": 1,

@@ -561,6 +561,7 @@ func TestWalkthroughs(t *testing.T) {
 		Author:     alice,
 		Title:      "Add walkthroughs",
 		Summary:    "Why.",
+		Conclusion: "Check the table.",
 		Chapters: []store.Chapter{{
 			Title:   "Store",
 			Summary: "Where it lives.",
