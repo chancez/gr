@@ -151,7 +151,7 @@ commands only find one, and take a change number such as 4 directly.`,
 	}
 
 	root.AddCommand(a.reviewCommand(), a.changeCommand(), a.threadsCommand(), a.threadCommand(), a.githubCommand(), a.diffCommand(),
-		a.walkthroughCommand())
+		a.walkthroughCommand(), a.waitCommand())
 	// What these write is the author's: comments, thread states, marks, and reviews.
 	for _, cmd := range []*cobra.Command{
 		a.commentCommand(),
@@ -474,10 +474,17 @@ func (a *app) findChange(ctx context.Context, f changeRef, arg string, latest bo
 		if target.Kind != store.KindBranch {
 			what = arg
 		}
-		err = fmt.Errorf("no open change for %s; gr change list --all lists every change", what)
+		err = notFound(fmt.Sprintf("no open change for %s; gr change list --all lists every change", what))
 	}
 	return svc, c, rev, err
 }
+
+// notFound is a message for a change that is not found, which still matches store.ErrNotFound.
+type notFound string
+
+func (e notFound) Error() string { return string(e) }
+
+func (notFound) Is(target error) bool { return target == store.ErrNotFound }
 
 // isChangeNumber reports whether s names a change by number, as 4 or #4.
 func isChangeNumber(s string) bool {

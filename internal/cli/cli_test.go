@@ -8,6 +8,8 @@ import (
 	"runtime/debug"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
@@ -733,4 +735,45 @@ Wrapping up
 	if err := e.runErr("Human", "walkthrough", "show"); !strings.Contains(err.Error(), "has no walkthrough") {
 		t.Errorf("show after delete: %v", err)
 	}
+}
+
+// gr wait waits out a branch with no change yet and its author's own review, and prints the first
+// review someone else submits.
+func TestWait(t *testing.T) {
+	outer := newCLIEnv(t)
+	outer.repo.Write("f.txt", "one\n")
+	outer.repo.Commit("root")
+	outer.repo.Git("checkout", "-q", "-b", "feature")
+	outer.repo.Write("f.txt", "two\n")
+	outer.repo.Commit("change")
+	synctest.Test(t, func(t *testing.T) {
+		e := *outer
+		e.t = t
+		human, agent := "Human <h@example.com>", "agent"
+		got := make(chan string)
+		go func() { got <- e.run(agent, "wait") }()
+		time.Sleep(time.Second)
+		e.run(agent, "submit", "-m", "my own")
+		time.Sleep(time.Second)
+		e.run(human, "submit", "--request-changes", "-m", "fix it")
+		want := "review #2 on change #1 by Human <h@example.com>: request_changes\n\nfix it\n"
+		if diff := cmp.Diff(want, <-got); diff != "" {
+			t.Errorf("wait output mismatch (-want +got):\n%s", diff)
+		}
+	})
+}
+
+func TestWaitTimeout(t *testing.T) {
+	outer := newCLIEnv(t)
+	outer.repo.Write("f.txt", "one\n")
+	outer.repo.Commit("root")
+	outer.repo.Git("checkout", "-q", "-b", "feature")
+	synctest.Test(t, func(t *testing.T) {
+		e := *outer
+		e.t = t
+		err := e.runErr("agent", "wait", "--timeout", "5m")
+		if diff := cmp.Diff("no review in 5m0s", err.Error()); diff != "" {
+			t.Errorf("wait error mismatch (-want +got):\n%s", diff)
+		}
+	})
 }
