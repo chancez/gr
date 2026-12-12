@@ -792,6 +792,11 @@ var (
 		Applies: func(m *model, _ stopSubject) bool { return m.data != nil && m.data.walkthrough != nil },
 		Run:     func(m *model, s stopSubject) tea.Cmd { m.goToStop(s.stop); return nil },
 	}
+	actOpenStop = &interact.Action[*model, stopSubject]{
+		Title:   "open the stop",
+		Applies: func(m *model, _ stopSubject) bool { return m.data != nil && m.data.walkthrough != nil },
+		Run:     func(m *model, s stopSubject) tea.Cmd { m.goToStop(s.stop); m.setFocus(focusMain); return nil },
+	}
 	actEndTour = &interact.Action[*model, appSubject]{
 		Title:   "end the tour",
 		Applies: func(m *model, _ appSubject) bool { return m.tour != nil },
@@ -1264,7 +1269,9 @@ func init() {
 	theDiffPane = interact.List(diffPaneKind)
 	theOverviewPane = interact.List(overviewPaneKind)
 	theApp = interact.List(appKind)
-	tourStops = interact.List(stopKind)
+	// The tour's list in the sidebar: the cursor landing on a stop goes to it, as on a commit.
+	tourStops = interact.List(stopKind, interact.OnCursor(actGoToStop))
+	tourStops.Bind(actOpenStop, "enter/l", "open the stop", "enter", "l", "right")
 	theSidebarTitle = interact.List(sidebarTitleKind)
 	theComposer = interact.List(composeBoxKind)
 	theClosing = interact.List(closingKind)
@@ -1359,7 +1366,7 @@ func (m *model) cursorTarget() (interact.Target[*model], bool) {
 		return m.sidebarEntry(focusFiles, m.filesNav.pos)
 	}
 	if m.focus == focusViews {
-		return m.sidebarEntry(focusViews, m.viewsNav.pos)
+		return m.sidebarEntry(focusViews, m.viewsList().pos)
 	}
 	return m.mainRowTarget(m.main.cursor, m.main.side)
 }
@@ -1404,7 +1411,7 @@ func (m *model) mainRowTarget(i int, side anchor.Side) (interact.Target[*model],
 
 // sidebarEntry is entry i of a sidebar list, in its place.
 func (m *model) sidebarEntry(list focus, i int) (interact.Target[*model], bool) {
-	l := &m.viewsNav
+	l := m.viewsList()
 	if list == focusFiles {
 		l = &m.filesNav
 	}
@@ -1412,6 +1419,9 @@ func (m *model) sidebarEntry(list focus, i int) (interact.Target[*model], bool) 
 		return interact.Target[*model]{}, false
 	}
 	it := l.items[i]
+	if list == focusViews && m.tour != nil {
+		return tourStops.Target(stopSubject{it.stop}), true
+	}
 	if list == focusFiles && it.file == ignoredEntry {
 		return sidebarIgnored.Target(ignoredSubject{m.inView(it.view)}), true
 	}

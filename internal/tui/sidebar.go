@@ -32,6 +32,10 @@ type navItem struct {
 	heading bool
 	// done dims an entry that is marked reviewed, so finished work recedes at a glance.
 	done bool
+	// stop is the tour step a tour list's entry goes to, and chapter marks a chapter's heading,
+	// which goes to its first stop.
+	stop    int
+	chapter bool
 }
 
 // ignoredEntry and hiddenEntry are the file list's entries that the ignored files and the hidden
@@ -368,6 +372,7 @@ func (m *model) buildNav() {
 		m.viewsNav.items = append(m.viewsNav.items, it)
 	}
 	m.viewsNav.show(m.current, -1)
+	m.buildTourNav()
 
 	keep := -1
 	if m.filesNav.pos < len(m.filesNav.items) && m.filesNav.items[m.filesNav.pos].view == m.current {
@@ -561,7 +566,10 @@ func (m *model) renderSidebar(width, height int) []string {
 	vh, fh := m.sidebarHeights(height)
 	title := fmt.Sprintf("Change #%d", m.data.change.Seq)
 	th := m.r.th
-	out := m.viewsNav.render(th, title, width, vh, m.focus == focusViews)
+	if m.tour != nil {
+		title = "Walkthrough"
+	}
+	out := m.viewsList().render(th, title, width, vh, m.focus == focusViews)
 	if fh > 0 {
 		out = append(out, th.Render(look.Plain, look.Border(strings.Repeat("-", width), false)))
 		m.filesNav.summary = m.filesSummary(width)
@@ -796,7 +804,8 @@ func (m *model) sidebarLine(y int) (l *navList, f focus, line, rows int) {
 	_, _, bh := m.layoutSizes()
 	vh, fh := m.sidebarHeights(bh)
 	if y < vh {
-		return &m.viewsNav, focusViews, y - m.viewsNav.head(), vh - m.viewsNav.head()
+		l := m.viewsList()
+		return l, focusViews, y - l.head(), vh - l.head()
 	}
 	// Past the divider and the files header.
 	return &m.filesNav, focusFiles, y - vh - sidebarGap - m.filesNav.head(), fh - m.filesNav.head()

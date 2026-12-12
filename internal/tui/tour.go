@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
+	"strings"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -68,6 +69,7 @@ func (m *model) endTour() {
 	}
 	m.tour = nil
 	m.relayout(false)
+	m.buildNav()
 	m.setStatus("tour ended; . starts it again")
 }
 
@@ -92,6 +94,7 @@ func (m *model) clampTour() {
 // showTourStep shows where the tour is: its panel pinned over the main pane, and the location's
 // lines selected in their commit or diff.
 func (m *model) showTourStep() {
+	m.buildTourNav()
 	m.relayout(false)
 	t, w := m.tour, m.data.walkthrough
 	if t.stop < 0 || t.stop >= len(w.Stops) {
@@ -208,60 +211,142 @@ func (m *model) goToStop(i int) {
 	m.showTourStep()
 }
 
-// tourBar is the tour's bar: every stop, by chapter, each a button that goes to it, the one the
-// tour is at solid and those before it checked, then Prev, Next, and End. It is laid out in lines
-// of width, breaking between stops.
+// tourBar is the tour's bar: its chapters, each title above the buttons that go to its stops, the
+// step the tour is at solid and those before it checked, laid out in rows of width, breaking
+// between chapters; then Prev, Next, and End on a line of their own. The sidebar lists the stops
+// by name.
 func (m *model) tourBar(width int) [][]look.Span {
 	w, t := m.data.walkthrough, m.tour
 	th := m.r.th
-	var items [][]look.Span
-	step := func(i int, label string) {
+	type group struct {
+		title string
+		steps [][]look.Span
+	}
+	step := func(i int, label string) []look.Span {
 		if i == t.stop {
-			items = append(items, look.Current(label))
-			return
+			return look.Current(label)
 		}
 		c := stopButton.labeled(label)
 		if i < t.stop {
 			c.icon = look.GlyphReviewed
 		}
-		where := fmt.Sprintf("tour-stop-%d", i)
-		items = append(items, m.controls(where, modeNormal, tourStops.Target(stopSubject{i}), c))
+		return m.controls(fmt.Sprintf("tour-stop-%d", i), modeNormal, tourStops.Target(stopSubject{i}), c)
 	}
-	items = append(items, []look.Span{look.Heading("Walkthrough")})
-	step(-1, "Intro")
+	groups := []group{{title: "Start", steps: [][]look.Span{step(-1, "Intro")}}}
 	for ci, ch := range w.Chapters {
-		first := true
+		g := group{title: ch.Title}
+		for i, s := range w.Stops {
+			if s.Chapter == ci {
+				g.steps = append(g.steps, step(i, fmt.Sprint(i+1)))
+			}
+		}
+		groups = append(groups, g)
+	}
+	if w.Conclusion != "" {
+		groups = append(groups, group{title: "End", steps: [][]look.Span{step(len(w.Stops), "Wrap-up")}})
+	}
+	widthOf := func(spans []look.Span) int { return ansi.StringWidth(th.Render(look.Plain, spans...)) }
+	pad := func(spans []look.Span, n int) []look.Span {
+		if n <= 0 {
+			return spans
+		}
+		return append(spans, look.Default(strings.Repeat(" ", n)))
+	}
+	const gap = 3
+	var lines [][]look.Span
+	var titles, steps []look.Span
+	used := 0
+	for _, g := range groups {
+		var row []look.Span
+		for k, s := range g.steps {
+			if k > 0 {
+				row = append(row, look.Default(" "))
+			}
+			row = append(row, s...)
+		}
+		rw := widthOf(row)
+		// A title no wider than its chapter's stops, or than the room there is when they are few.
+		title := ansi.Truncate(g.title, max(rw, min(16, width)), "...")
+		gw := max(rw, ansi.StringWidth(title))
+		if used > 0 && used+gap+gw > width {
+			lines = append(lines, titles, steps)
+			titles, steps, used = nil, nil, 0
+		}
+		if used > 0 {
+			titles, steps = pad(titles, gap), pad(steps, gap)
+			used += gap
+		}
+		titles = pad(append(titles, look.Muted(title)), gw-ansi.StringWidth(title))
+		steps = pad(append(steps, row...), gw-rw)
+		used += gw
+	}
+	lines = append(lines, titles, steps)
+	at := "Introduction"
+	switch {
+	case t.stop >= len(w.Stops):
+		at = "Wrapping up"
+	case t.stop >= 0:
+		at = fmt.Sprintf("Stop %d of %d, %s", t.stop+1, len(w.Stops), w.Chapters[w.Stops[t.stop].Chapter].Title)
+	}
+	nav := m.controls("tour", modeNormal, theApp.Target(appSubject{}),
+		prevStop.disabledIf(t.stop < 0), nextStop.disabledIf(t.stop >= lastStep(w)), endTour)
+	return append(lines, append(nav, look.Default("  "), look.Muted(at)))
+}
+
+// viewsList is the sidebar's upper list: the tour's steps while touring, else the views.
+func (m *model) viewsList() *navList {
+	if m.tour != nil {
+		return &m.tourNav
+	}
+	return &m.viewsNav
+}
+
+// buildTourNav lists the tour's steps for the sidebar: the introduction, each chapter's title and
+// its stops by name, and the conclusion, at the step the tour is at.
+func (m *model) buildTourNav() {
+	keep := m.tourNav.pos
+	m.tourNav.items = nil
+	if m.tour == nil || m.data == nil || m.data.walkthrough == nil {
+		return
+	}
+	w, t := m.data.walkthrough, m.tour
+	add := func(it navItem) {
+		if !it.chapter && it.stop < t.stop {
+			if len(it.badge) > 0 {
+				it.badge = append(it.badge, look.Default(" "))
+			}
+			it.badge = append(it.badge, look.Badge(0, false, true)...)
+		}
+		m.tourNav.items = append(m.tourNav.items, it)
+	}
+	add(navItem{label: "Introduction", stop: -1, heading: true})
+	for ci, ch := range w.Chapters {
+		first := firstOfChapter(w, ci)
+		add(navItem{label: ch.Title, stop: first, heading: true, chapter: true})
 		for i, s := range w.Stops {
 			if s.Chapter != ci {
 				continue
 			}
-			if first {
-				items = append(items, []look.Span{look.Muted(" " + ch.Title)})
-				first = false
+			it := navItem{label: s.Stop.Title, prefix: fmt.Sprintf("%2d ", i+1), stop: i}
+			if s.Stop.Importance == store.ImportanceCritical {
+				it.badge = []look.Span{look.Critical("!")}
 			}
-			step(i, fmt.Sprint(i+1))
+			add(it)
 		}
 	}
 	if w.Conclusion != "" {
-		step(len(w.Stops), "Wrap-up")
+		add(navItem{label: "Wrapping up", stop: len(w.Stops), heading: true})
 	}
-	nav := m.controls("tour", modeNormal, theApp.Target(appSubject{}),
-		prevStop.disabledIf(t.stop < 0), nextStop.disabledIf(t.stop >= lastStep(w)), endTour)
-	items = append(items, append([]look.Span{look.Fill(2)}, nav...))
-	var lines [][]look.Span
-	var line []look.Span
-	used := 0
-	for _, it := range items {
-		n := ansi.StringWidth(th.Render(look.Plain, it...)) + 1
-		if used > 0 && used+n > width {
-			lines, line, used = append(lines, line), nil, 0
-		}
-		if used > 0 {
-			line = append(line, look.Default(" "))
-		}
-		line, used = append(line, it...), used+n
+	// The cursor stays on a chapter's title that goes where the tour is.
+	if keep < len(m.tourNav.items) && m.tourNav.items[keep].stop == t.stop {
+		m.tourNav.pos = keep
+		return
 	}
-	return append(lines, line)
+	for i, it := range m.tourNav.items {
+		if it.stop == t.stop && !it.chapter {
+			m.tourNav.pos = i
+		}
+	}
 }
 
 // tourText is the stop's, or the introduction's, title and text, each line after the accent rule
@@ -290,10 +375,10 @@ func (m *model) tourText(width, maxLines int) [][]look.Span {
 		case store.ImportanceContext:
 			head = append(head, look.Default("  "), look.Muted("context"))
 		}
-		note := []look.Span{look.Muted(fmt.Sprintf("Stop %d of %d, %s", t.stop+1, len(w.Stops), ch.Title))}
+		var note []look.Span
 		if t.loc < len(st.Locations) {
 			lv := st.Locations[t.loc]
-			note = append(append(note, look.Muted(", at ")), look.Location(lv.Location)...)
+			note = append(append(note, look.Muted("at ")), look.Location(lv.Location)...)
 			if len(st.Locations) > 1 {
 				note = append(note, look.Muted(fmt.Sprintf(" (%d of %d)", t.loc+1, len(st.Locations))))
 			}
@@ -301,7 +386,9 @@ func (m *model) tourText(width, maxLines int) [][]look.Span {
 				note = append(note, look.Warning("  outdated: its lines changed"))
 			}
 		}
-		notes = append(notes, note)
+		if note != nil {
+			notes = append(notes, note)
+		}
 		body = st.Stop.Body
 		if t.stop == firstOfChapter(w, st.Chapter) && ch.Summary != "" {
 			body = ch.Summary + "\n\n" + body

@@ -152,6 +152,8 @@ type model struct {
 	// viewsNav lists the overview, interdiff, commits, and whole diff. filesNav lists the current
 	// view's files.
 	viewsNav navList
+	// tourNav lists the tour's steps, in viewsNav's place while touring.
+	tourNav  navList
 	filesNav navList
 	// navWidth is the sidebar width once dragged or set in the config, or 0 for the default.
 	navWidth int

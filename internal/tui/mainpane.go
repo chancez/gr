@@ -666,7 +666,7 @@ func (m *model) isChangeStart(i int) bool {
 func (m *model) focusedList() *navList {
 	switch m.focus {
 	case focusViews:
-		return &m.viewsNav
+		return m.viewsList()
 	case focusFiles:
 		return &m.filesNav
 	}

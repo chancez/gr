@@ -73,7 +73,7 @@ func helpOrder() []struct {
 		from  []interact.Keyed
 	}{
 		{"Sidebar", []interact.Keyed{sidebarPaneKind, sidebarCommits, sidebarOverview, sidebarDiff, diffKind, sidebarInterdiff,
-			sidebarUncommitted, sidebarFileList, sidebarIgnored, sidebarHidden, hiddenKind}},
+			sidebarUncommitted, sidebarFileList, sidebarIgnored, sidebarHidden, hiddenKind, tourStops}},
 		{"Diff", []interact.Keyed{diffPaneKind, fileHeaderList, folds}},
 		{"Line", []interact.Keyed{lineKind, messageLineKind, hunkKind, foldKind}},
 		{"File", []interact.Keyed{fileKind, pickedKind}},

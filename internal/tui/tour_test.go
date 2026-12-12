@@ -56,8 +56,19 @@ func TestTour(t *testing.T) {
 	// Its button starts the tour, at its introduction.
 	e.click("pinned", "tour the walkthrough: next stop")
 	if s := e.screen(); !strings.Contains(s, "Say hello  by Agent, 2 stops") || !strings.Contains(s, "Hi was too curt.") ||
-		!strings.Contains(s, "Walkthrough  Intro   Greeting  1   2   Wrap-up     Prev ,   Next .   x End ;") {
+		!strings.Contains(s, "Start     Greeting   End") || !strings.Contains(s, "Prev ,   Next .   x End ;   Introduction") ||
+		!strings.Contains(s, " 2 The new word    !") {
 		t.Errorf("the tour does not open on its introduction:\n%s", s)
+	}
+	// In the sidebar, the cursor goes through the stops, a chapter's title to its first.
+	e.m.setFocus(focusViews)
+	e.press("j")
+	if e.m.tour.stop != 0 || e.m.focus != focusViews {
+		t.Errorf("j in the sidebar went to stop %d, focus %d; want stop 1 in the sidebar", e.m.tour.stop+1, e.m.focus)
+	}
+	e.press("k", "enter")
+	if e.m.tour.stop != -1 || e.m.focus != focusMain {
+		t.Errorf("k and enter went to stop %d, focus %d; want the introduction in the main pane", e.m.tour.stop+1, e.m.focus)
 	}
 	at := e.m.current
 	e.press(".")
@@ -72,7 +83,7 @@ func TestTour(t *testing.T) {
 	// A stop's button goes to it.
 	e.click("tour-stop-1", "go to the stop")
 	if s := e.screen(); !strings.Contains(s, "The new word  CRITICAL") ||
-		!strings.Contains(s, "Stop 2 of 2, Greeting, at commit "+head[:7]+" main.go:3-4") {
+		!strings.Contains(s, "Stop 2 of 2, Greeting") || !strings.Contains(s, "at commit "+head[:7]+" main.go:3-4") {
 		t.Errorf("the second stop does not show where it is:\n%s", s)
 	}
 	v := e.m.views[e.m.current]

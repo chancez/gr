@@ -133,9 +133,12 @@ func (m *model) mouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 			// An indicator of more entries: move the selection a page that way.
 			m.setFocus(f)
 			l.move(dir * max(rows-2, 1))
-			if f == focusViews {
+			switch {
+			case f == focusViews && m.tour != nil:
+				return m, m.landed(true)
+			case f == focusViews:
 				m.openView()
-			} else {
+			default:
 				m.openFile()
 			}
 			return m, nil
