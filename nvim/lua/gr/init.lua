@@ -1224,6 +1224,7 @@ function M.setup(opts)
     callback = render.setup_highlights,
   })
   require("gr.diff").setup(group)
+  require("gr.menu").setup(group)
 end
 
 return M

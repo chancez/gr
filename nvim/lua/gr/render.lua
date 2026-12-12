@@ -211,7 +211,7 @@ function M.thread_lines(t, indent, side, width, view, hot, me)
   local glyph = config.glyphs()[is_draft(t) and "draft" or t.state] or ""
   local out, actions = {}, {}
   -- Adds a line of chunks, each { text, hl, action? }, after the indent.
-  local function add(chunks, default)
+  local function add(chunks, default, comment)
     local line, spans, col = { { pad, "" } }, {}, indent
     for _, c in ipairs(chunks) do
       local w = vim.fn.strdisplaywidth(c[1])
@@ -222,6 +222,8 @@ function M.thread_lines(t, indent, side, width, view, hot, me)
       col = col + w
     end
     spans.default = default
+    -- The comment the line is of, for a menu on it.
+    spans.comment = comment
     table.insert(out, line)
     table.insert(actions, spans)
   end
@@ -258,8 +260,8 @@ function M.thread_lines(t, indent, side, width, view, hot, me)
     local g = border and (glyphs.border or {}) or {}
     -- Pieces of a comment's lines, each { text, hl, action? }, before the edges are added.
     local rows = {}
-    local function row(pieces, default)
-      table.insert(rows, { pieces = pieces, default = default })
+    local function row(pieces, default, comment)
+      table.insert(rows, { pieces = pieces, default = default, comment = comment })
     end
     -- What text has to wrap in: the box less its edges and the body's indent.
     local edges = border and 4 or 2
@@ -281,17 +283,17 @@ function M.thread_lines(t, indent, side, width, view, hot, me)
           table.insert(author, { config.button(b, b), hot and hot.action == action and hot.hl or "GrButton", action })
         end
       end
-      row(author)
+      row(author, nil, c.id)
       local body = {}
       -- Comments from elsewhere, as GitHub, may end their lines with \r\n.
       for _, l in ipairs(vim.split(vim.trim((c.body:gsub("\r", ""))), "\n", { plain = true })) do
         vim.list_extend(body, M.rich_wrap(l, body_width))
       end
       for i = 1, math.min(#body, max) do
-        row(vim.list_extend({ { "  ", "GrBody" } }, body[i]))
+        row(vim.list_extend({ { "  ", "GrBody" } }, body[i]), nil, c.id)
       end
       if #body > max then
-        row({ { "  ... " .. (#body - max) .. " more lines", "GrMuted" } }, "expand")
+        row({ { "  ... " .. (#body - max) .. " more lines", "GrMuted" } }, "expand", c.id)
       end
     end
 
@@ -321,7 +323,7 @@ function M.thread_lines(t, indent, side, width, view, hot, me)
         table.insert(chunks, { string.rep(" ", inner - piece_width(r.pieces)), "GrBody" })
         table.insert(chunks, { " " .. (g.v or "|"), hl })
       end
-      add(chunks, r.default)
+      add(chunks, r.default, r.comment)
     end
     if border then
       -- The thread's buttons sit in its bottom edge, as the TUI's do.
@@ -575,8 +577,8 @@ end
 
 --- The thread and action a click lands on, from getmousepos(): nil off the threads' lines. Neovim
 --- reports a click on virtual lines as on the line after them, at a row above that line's own.
---- The third value is whether it is a button.
----@return string?, string?, boolean?
+--- The third value is whether it is a button, and the fourth the id of the comment it is on.
+---@return string?, string?, boolean?, string?
 function M.hit(pos)
   local win = pos.winid
   if not win or win == 0 or not vim.api.nvim_win_is_valid(win) or pos.line < 1 then
@@ -622,10 +624,10 @@ function M.hit(pos)
   local col = pos.wincol - vim.fn.getwininfo(win)[1].textoff
   for _, span in ipairs(hit.spans) do
     if col >= span[1] and col <= span[2] then
-      return hit.ref, span[3], true
+      return hit.ref, span[3], true, hit.spans.comment
     end
   end
-  return hit.ref, hit.spans.default, false
+  return hit.ref, hit.spans.default, false, hit.spans.comment
 end
 
 --- Redraws thread ref's comments in buf with button action in hl, or with no hl, as they were.

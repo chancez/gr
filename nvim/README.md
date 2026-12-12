@@ -97,6 +97,11 @@ resolve or reopen, address, open, and copy, edit, or delete a comment, and `... 
 the rest. With `mouse = false`, the buttons go too, unless `buttons` says otherwise. Buttons light
 under the mouse, which needs `'mousemoveevent'`, set unless `hover = false`.
 
+A right-click puts gr's entries first in Neovim's menu, for what was clicked: the thread, to
+reply, resolve, address, open, fold, or show all of it; the comment, to copy, edit, or delete;
+the lines and the file, to comment on or mark reviewed; and the change, to comment on, list its
+threads, diff, or submit. `menu = false` leaves them out.
+
 A comment goes on the change's whole diff, or in a commit's diff view, on the commit. The comment
 box opens under the lines it is on, or above them when there is no room under, and highlights
 them while it is open. In the comment box, `<C-s>` adds it to your draft
@@ -174,6 +179,8 @@ require("gr").setup({
   number_hl = true,
   -- Act on clicks on a thread's comments.
   mouse = true,
+  -- gr's entries in the right-click menu.
+  menu = true,
   -- Buttons on threads: true, false, or nil to follow mouse.
   buttons = nil,
   -- Light the button under the mouse; sets 'mousemoveevent'.

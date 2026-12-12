@@ -30,6 +30,8 @@ M.defaults = {
   -- Draw buttons on threads under their lines: true, false, or nil to follow mouse, as buttons
   -- nothing clicks are no use.
   buttons = nil,
+  -- gr's entries in the right-click menu, for the thread, comment, lines, file, and change clicked.
+  menu = true,
   -- Light a button the mouse is over. Sets 'mousemoveevent', which this needs.
   hover = true,
   -- Body lines shown per comment inline, after wrapping; the rest is in :Gr thread.
