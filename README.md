@@ -210,6 +210,11 @@ tests. The filter hides what it matches as `-` would, and an empty one clears it
 under the file list's header opens it too, labeled with the filter in use, beside how many files
 show of how many. Hiding lasts as long as the tab.
 
+## In Neovim
+
+[nvim/](nvim/README.md) is a plugin to comment from the buffers of a change's files and see its
+threads there, drafts included.
+
 ## For agents
 
 Two skills teach an agent gr: `gr` addresses a review's threads, and `gr-review` reviews a change.

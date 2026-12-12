@@ -50,8 +50,14 @@ fi
 """
 
 [tasks.fmt]
-description = "Format Go code"
-run = "go fmt ./..."
+description = "Format Go code, and the Neovim plugin's Lua when stylua is installed"
+run = """
+set -eu
+go fmt ./...
+if command -v stylua >/dev/null; then
+  stylua --config-path nvim/.stylua.toml nvim
+fi
+"""
 
 [tasks.vet]
 description = "Vet Go code"
@@ -64,6 +70,26 @@ run = "go test ./..."
 [tasks.test-race]
 description = "Run the tests with the race detector"
 run = "go test -race ./..."
+
+[tasks.test-nvim]
+description = "Run the Neovim plugin's tests against bin/gr; needs nvim 0.11 or newer"
+depends = ["build"]
+# codediff.nvim's and telescope.nvim's specs run with CODEDIFF_DIR, and TELESCOPE_DIR and
+# PLENARY_DIR, by default lazy.nvim's checkouts when there are some.
+run = """
+set -eu
+lazy="$HOME/.local/share/nvim/lazy"
+codediff="${CODEDIFF_DIR:-$lazy/codediff.nvim}"
+if [ -d "$codediff" ]; then
+  export CODEDIFF_DIR="$codediff"
+fi
+telescope="${TELESCOPE_DIR:-$lazy/telescope.nvim}"
+plenary="${PLENARY_DIR:-$lazy/plenary.nvim}"
+if [ -d "$telescope" ] && [ -d "$plenary" ]; then
+  export TELESCOPE_DIR="$telescope" PLENARY_DIR="$plenary"
+fi
+GR_BIN="$PWD/bin/gr" nvim --headless -u NONE -l nvim/tests/run.lua
+"""
 
 [tasks.check]
 description = "Format, vet, and test"

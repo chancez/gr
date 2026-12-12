@@ -49,7 +49,8 @@ In priority order.
 
 ## Later
 
-- Neovim integration, likely through `gr serve --stdio`.
+- Neovim: keep a diff view's sides lined up under comments, with blank virtual lines on the other
+  side. `gr serve --stdio` if spawning gr per call gets slow.
 - Export reviews to GitHub.
 - Review uncommitted changes.
 - Shallow clones.

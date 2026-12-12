@@ -16,6 +16,7 @@ mise run build        # bin/gr
 mise run install      # build, then install to ~/.local/bin/gr
 mise run check        # go fmt, go vet, go test
 mise run test-race
+mise run test-nvim    # the Neovim plugin's tests, headless against bin/gr
 mise run dist         # release archives for macOS and Linux in dist/
 mise run demo         # render docs/demo.gif from demo/demo.tape; needs ttyd and ffmpeg-full
 go test ./internal/tui -run TestControls          # one test
@@ -40,6 +41,8 @@ never touch `store` or `git` directly, so the CLI and TUI behave the same.
   open. UUIDv7 keys; revisions and threads also get a sequence number within their change (ADR 4).
 - `internal/git`: shells out to `git` (ADR 2) and parses unified diffs. Diffs load lazily (ADR 9).
 - `internal/cli`: commands and their human and JSON output.
+- `nvim`: the Neovim plugin. It runs the CLI with `--json`, as any editor would, and maps buffer
+  lines onto committed files, read with `git cat-file`, by `vim.diff`.
 
 The TUI polls `PRAGMA data_version` to reload when another process writes.
 
