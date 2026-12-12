@@ -119,8 +119,10 @@ every review, its summary, and its threads with the code they are on. `?` lists 
 
 A change's author, usually the agent that made it, can write it a walkthrough with
 `gr walkthrough set` and the `gr-walkthrough` skill: why it was made, then chapters of stops on its
-code. The overview offers it, and `.` tours it: each stop opens its commit or the whole diff with its
-lines selected and its text pinned above them, so `c` asks about them.
+code. The overview and the title bar offer it, and `.` or their Walkthrough button tours it: each
+stop opens its commit or the whole diff with its lines selected and its text pinned above them, so
+`c` asks about them. The tour's bar lists every stop by chapter, to click to, with Prev, Next, and
+End.
 
 Comments are Markdown. `ctrl+e` writes one in `$EDITOR`. `ctrl+s` adds a new thread to your draft
 review; `alt+s` publishes it now, as a single comment, as GitHub's "Add single comment". In the comment box, a click places the

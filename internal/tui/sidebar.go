@@ -646,6 +646,14 @@ func (m *model) viewHeader(width int) string {
 		}
 	}
 	th, focused := m.r.th, m.focus == focusMain
+	if m.data.walkthrough != nil && m.tour == nil && v.kind != viewOverview {
+		// The overview offers it in its details.
+		tour := m.controls("title", modeNormal, theApp.Target(appSubject{}), startTour)
+		if controls != nil {
+			controls = append(controls, look.Default("  "))
+		}
+		controls = append(controls, tour...)
+	}
 	// The files' Prev and Next go before the file's name, whose length changes as the cursor moves.
 	if prev, next, ok := m.fileSteps(); ok {
 		steps := m.controls("title", modeNormal, theDiffPane.Target(paneSubject{}),

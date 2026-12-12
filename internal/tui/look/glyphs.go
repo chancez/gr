@@ -97,6 +97,8 @@ const (
 	GlyphNew
 	// GlyphPull brings something in from elsewhere, as reviews from GitHub.
 	GlyphPull
+	// GlyphBar is the rule down the side of what stands out, as a walkthrough's stop.
+	GlyphBar
 	numGlyphs
 )
 
@@ -116,6 +118,7 @@ var glyphSets = map[Glyphs][numGlyphs]string{
 		GlyphClose:     "x",
 		GlyphNew:       "+",
 		GlyphFilter:    "Y", // a funnel
+		GlyphBar:       "|",
 	},
 	GlyphsUnicode: {
 		GlyphOpen:           "\u25bc", // black down-pointing triangle
@@ -149,6 +152,7 @@ var glyphSets = map[Glyphs][numGlyphs]string{
 		GlyphClose:          "\u00d7", // multiplication sign
 		GlyphNew:            "+",
 		GlyphPull:           "\u21e3", // downwards dashed arrow
+		GlyphBar:            "\u2503", // heavy vertical
 	},
 	GlyphsNerd: {
 		// The triangles, not Font Awesome's chevrons, which are drawn wider than their cell and
@@ -187,6 +191,7 @@ var glyphSets = map[Glyphs][numGlyphs]string{
 		GlyphClose:          "\u00d7",
 		GlyphNew:            "+",
 		GlyphPull:           "\uf019", // download
+		GlyphBar:            "\u2503",
 	},
 }
 

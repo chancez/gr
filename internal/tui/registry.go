@@ -54,6 +54,10 @@ type pickedSubject struct{}
 // changeSubject is the change under review.
 type changeSubject struct{}
 
+// stopSubject is a stop of the change's walkthrough, by its index in its stops, or -1 for its
+// introduction.
+type stopSubject struct{ stop int }
+
 // pullRequestSubject is the GitHub pull request the change was pulled from.
 type pullRequestSubject struct{ pr store.GitHubPR }
 
@@ -783,7 +787,12 @@ var (
 	actPalette     = loadedApp("actions here", func(m *model) tea.Cmd { return m.openPalette() })
 	actNextStop    = loadedApp("tour the walkthrough: next stop", func(m *model) tea.Cmd { m.stepTour(1); return nil })
 	actPrevStop    = loadedApp("previous walkthrough stop", func(m *model) tea.Cmd { m.stepTour(-1); return nil })
-	actEndTour     = &interact.Action[*model, appSubject]{
+	actGoToStop    = &interact.Action[*model, stopSubject]{
+		Title:   "go to the stop",
+		Applies: func(m *model, _ stopSubject) bool { return m.data != nil && m.data.walkthrough != nil },
+		Run:     func(m *model, s stopSubject) tea.Cmd { m.goToStop(s.stop); return nil },
+	}
+	actEndTour = &interact.Action[*model, appSubject]{
 		Title:   "end the tour",
 		Applies: func(m *model, _ appSubject) bool { return m.tour != nil },
 		Run:     func(m *model, _ appSubject) tea.Cmd { m.endTour(); return nil },
@@ -888,6 +897,7 @@ var (
 	commitKind         *interact.Kind[*model, commitSubject]
 	changeKind         *interact.Kind[*model, changeSubject]
 	pullRequestKind    *interact.Kind[*model, pullRequestSubject]
+	stopKind           *interact.Kind[*model, stopSubject]
 	fileKind           *interact.Kind[*model, fileSubject]
 	ignoredKind        *interact.Kind[*model, ignoredSubject]
 	hiddenKind         *interact.Kind[*model, hiddenSubject]
@@ -921,6 +931,12 @@ func init() {
 		actMarkCommitReviewed, actCommentOnCommit)
 	changeKind = interact.NewKind(func(changeSubject) string { return "Change" },
 		actCommentOnChange, actSubmit, actDiscardDraft, actOpenNewWork, actPullGitHub, actLinkGitHub)
+	stopKind = interact.NewKind(func(s stopSubject) string {
+		if s.stop < 0 {
+			return "Walkthrough introduction"
+		}
+		return "Stop " + strconv.Itoa(s.stop+1)
+	}, actGoToStop)
 	pullRequestKind = interact.NewKind(func(s pullRequestSubject) string {
 		return fmt.Sprintf("Pull request %s/%s#%d", s.pr.Owner, s.pr.Name, s.pr.Number)
 	}, actOpenPullRequest, actPullPullRequest, actRelinkPullRequest)
@@ -1214,6 +1230,7 @@ var (
 	theDiffPane        *interact.Place[*model, paneSubject]
 	theOverviewPane    *interact.Place[*model, paneSubject]
 	theApp             *interact.Place[*model, appSubject]
+	tourStops          *interact.Place[*model, stopSubject]
 	theSidebarTitle    *interact.Place[*model, appSubject]
 	theComposer        *interact.Place[*model, composeSubject]
 	theClosing         *interact.Place[*model, composeSubject]
@@ -1252,6 +1269,7 @@ func init() {
 	theDiffPane = interact.List(diffPaneKind)
 	theOverviewPane = interact.List(overviewPaneKind)
 	theApp = interact.List(appKind)
+	tourStops = interact.List(stopKind)
 	theSidebarTitle = interact.List(sidebarTitleKind)
 	theComposer = interact.List(composeBoxKind)
 	theClosing = interact.List(closingKind)

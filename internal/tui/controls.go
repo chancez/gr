@@ -157,6 +157,11 @@ var (
 	nextFile        control
 	filterButton    control
 	showSidebar     control
+	startTour       control
+	prevStop        control
+	nextStop        control
+	endTour         control
+	stopButton      control
 )
 
 func init() {
@@ -198,6 +203,12 @@ func init() {
 	nextFile = button(actNextFile, look.GlyphNext, "Next file")
 	filterButton = button(actFilterThreads, look.GlyphFilter, "")
 	showSidebar = button(actShowSidebar, look.GlyphNext, "Sidebar")
+	startTour = button(actNextStop, look.GlyphNext, "Walkthrough")
+	prevStop = button(actPrevStop, look.GlyphPrev, "Prev")
+	nextStop = button(actNextStop, look.GlyphNext, "Next")
+	endTour = button(actEndTour, look.GlyphClose, "End")
+	// Labeled with its stop's number where it is drawn.
+	stopButton = button(actGoToStop, look.GlyphNone, "")
 }
 
 const controlZone = "control:"

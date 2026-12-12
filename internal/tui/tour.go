@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"image/color"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/chancez/gr/internal/review"
 	"github.com/chancez/gr/internal/store"
 	"github.com/chancez/gr/internal/tui/look"
@@ -192,18 +194,81 @@ func (m *model) openLocation(lv review.LocationView) {
 	m.syncNav()
 }
 
-// tourPanel is the panel pinned over the main pane while touring: where the tour is, and the
-// introduction's or the stop's text, at most max lines of it.
-func (m *model) tourPanel(width, maxLines int) [][]look.Span {
+// goToStop moves the tour to stop i, or its introduction for -1, starting it if needed.
+func (m *model) goToStop(i int) {
+	w := m.data.walkthrough
+	if w == nil || i < -1 || i >= len(w.Stops) {
+		return
+	}
+	if m.tour == nil {
+		m.tour = &tour{}
+	}
+	m.tour.stop, m.tour.loc = i, 0
+	m.showTourStep()
+}
+
+// tourBar is the tour's bar: every stop, by chapter, each a button that goes to it, the one the
+// tour is at solid and those before it checked, then Prev, Next, and End. It is laid out in lines
+// of width, breaking between stops.
+func (m *model) tourBar(width int) [][]look.Span {
+	w, t := m.data.walkthrough, m.tour
+	th := m.r.th
+	var items [][]look.Span
+	step := func(i int, label string) {
+		if i == t.stop {
+			items = append(items, look.Current(label))
+			return
+		}
+		c := stopButton.labeled(label)
+		if i < t.stop {
+			c.icon = look.GlyphReviewed
+		}
+		where := fmt.Sprintf("tour-stop-%d", i)
+		items = append(items, m.controls(where, modeNormal, tourStops.Target(stopSubject{i}), c))
+	}
+	items = append(items, []look.Span{look.Heading("Walkthrough")})
+	step(-1, "Intro")
+	for ci, ch := range w.Chapters {
+		first := true
+		for i, s := range w.Stops {
+			if s.Chapter != ci {
+				continue
+			}
+			if first {
+				items = append(items, []look.Span{look.Muted(" " + ch.Title)})
+				first = false
+			}
+			step(i, fmt.Sprint(i+1))
+		}
+	}
+	nav := m.controls("tour", modeNormal, theApp.Target(appSubject{}),
+		prevStop.disabledIf(t.stop < 0), nextStop.disabledIf(t.stop >= len(w.Stops)-1), endTour)
+	items = append(items, append([]look.Span{look.Fill(2)}, nav...))
+	var lines [][]look.Span
+	var line []look.Span
+	used := 0
+	for _, it := range items {
+		n := ansi.StringWidth(th.Render(look.Plain, it...)) + 1
+		if used > 0 && used+n > width {
+			lines, line, used = append(lines, line), nil, 0
+		}
+		if used > 0 {
+			line = append(line, look.Default(" "))
+		}
+		line, used = append(line, it...), used+n
+	}
+	return append(lines, line)
+}
+
+// tourText is the stop's, or the introduction's, title and text, each line after the accent rule
+// that sets them apart from the diff below, at most max lines of them.
+func (m *model) tourText(width, maxLines int) [][]look.Span {
 	w, t := m.data.walkthrough, m.tour
 	var head []look.Span
 	var body string
 	var notes [][]look.Span
 	if t.stop < 0 {
-		head = []look.Span{
-			look.Heading("Walkthrough: " + w.Title),
-			look.Muted(fmt.Sprintf("  by %s, %d stops", w.Author.Name, len(w.Stops))),
-		}
+		head = []look.Span{look.Heading(w.Title), look.Muted(fmt.Sprintf("  by %s, %d stops", w.Author.Name, len(w.Stops)))}
 		if w.Revision.ID != w.RevisionID {
 			notes = append(notes, []look.Span{look.Warning("written for an earlier revision; its code may have changed since")})
 		}
@@ -211,42 +276,41 @@ func (m *model) tourPanel(width, maxLines int) [][]look.Span {
 	} else {
 		st := w.Stops[t.stop]
 		ch := w.Chapters[st.Chapter]
-		head = []look.Span{
-			look.Muted(fmt.Sprintf("Stop %d of %d  %s: ", t.stop+1, len(w.Stops), ch.Title)),
-			look.Heading(st.Stop.Title),
-		}
+		head = []look.Span{look.Heading(st.Stop.Title)}
 		switch st.Stop.Importance {
 		case store.ImportanceCritical:
-			head = append(head, look.Warning("  critical"))
+			head = append(head, look.Default("  "), look.Critical("CRITICAL"))
 		case store.ImportanceContext:
-			head = append(head, look.Muted("  context"))
+			head = append(head, look.Default("  "), look.Muted("context"))
 		}
+		note := []look.Span{look.Muted(fmt.Sprintf("Stop %d of %d, %s", t.stop+1, len(w.Stops), ch.Title))}
 		if t.loc < len(st.Locations) {
 			lv := st.Locations[t.loc]
-			note := append([]look.Span{look.Muted("at ")}, look.Location(lv.Location)...)
+			note = append(append(note, look.Muted(", at ")), look.Location(lv.Location)...)
 			if len(st.Locations) > 1 {
-				note = append(note, look.Muted(fmt.Sprintf("  (%d of %d)", t.loc+1, len(st.Locations))))
+				note = append(note, look.Muted(fmt.Sprintf(" (%d of %d)", t.loc+1, len(st.Locations))))
 			}
 			if lv.Outdated {
 				note = append(note, look.Warning("  outdated: its lines changed"))
 			}
-			notes = append(notes, note)
 		}
+		notes = append(notes, note)
 		body = st.Stop.Body
 		if t.stop == firstOfChapter(w, st.Chapter) && ch.Summary != "" {
 			body = ch.Summary + "\n\n" + body
 		}
 	}
-	keys := look.Muted("   . next  , back  ; end")
-	lines := [][]look.Span{append(head, keys)}
-	lines = append(lines, notes...)
-	for _, l := range m.r.renderMarkdown(body, width) {
+	lines := append([][]look.Span{head}, notes...)
+	for _, l := range m.r.renderMarkdown(body, width-2) {
 		lines = append(lines, []look.Span{look.Styled(func(color.Color) string { return l })})
 	}
 	if len(lines) > maxLines {
 		lines = append(lines[:max(maxLines-1, 1):max(maxLines-1, 1)], []look.Span{look.Muted("...")})
 	}
-	return append(lines, nil)
+	for i, l := range lines {
+		lines[i] = append([]look.Span{look.Rule(), look.Default(" ")}, l...)
+	}
+	return lines
 }
 
 // firstOfChapter is the index of a chapter's first stop.
@@ -259,16 +323,47 @@ func firstOfChapter(w *review.WalkthroughView, chapter int) int {
 	return -1
 }
 
-// pinnedTour is the tour's panel as pinned, drawn again only when the step, the walkthrough, or
-// the room for it changes.
+// pinnedTour is the tour's panel as pinned: its bar, then the stop's text, and a blank line before
+// the rows. The text, rendered markdown, is drawn again only when the step, the walkthrough, or
+// the room for it changes; the bar each time, as its controls are recorded as it is drawn.
 func (m *model) pinnedTour() [][]look.Span {
 	_, mw, bh := m.layoutSizes()
-	// Past the margin pinned lines are drawn in, leaving the rows at least half the pane.
-	width, maxLines := mw-2, max(mainHeight(bh)/2, 3)
+	// Past the margin pinned lines are drawn in.
+	width := mw - 2
+	bar := m.tourBar(width)
+	// The rows keep at least half the pane, but for the introduction's, which shows no code of its
+	// own: it keeps a few lines.
+	maxLines := max(mainHeight(bh)/2-len(bar)-1, 3)
+	if m.tour.stop < 0 {
+		maxLines = max(mainHeight(bh)-len(bar)-6, 3)
+	}
 	w := m.data.walkthrough
 	key := fmt.Sprint(m.tour.stop, m.tour.loc, width, maxLines, w.UpdatedAt.UnixNano(), w.Revision.ID)
 	if key != m.tourKey {
-		m.tourCache, m.tourKey = m.tourPanel(width, maxLines), key
+		m.tourCache, m.tourKey = m.tourText(width, maxLines), key
 	}
-	return m.tourCache
+	m.tourBarLines = len(bar)
+	return append(append(bar, m.tourCache...), nil)
+}
+
+// pinnedSurface is the surface pinned line i is drawn on: the tour's bar on the heading's, so the
+// tour stands out from the view under it.
+func (m *model) pinnedSurface(i int) look.Surface {
+	if m.tour != nil && i < m.tourBarLines {
+		return look.HeadingBar
+	}
+	return look.Plain
+}
+
+// walkthroughLine offers the change's walkthrough in the overview's details, with a button that
+// tours it.
+func (m *model) walkthroughLine() []look.Span {
+	w := m.data.walkthrough
+	if w == nil {
+		return nil
+	}
+	// The button first, where a long title cannot push it off the line.
+	line := m.controls("pinned", modeNormal, theApp.Target(appSubject{}), startTour)
+	return append(line, look.Default("  "), look.Text(w.Title),
+		look.Muted(fmt.Sprintf(" by %s, %d stops", w.Author.Name, len(w.Stops))))
 }

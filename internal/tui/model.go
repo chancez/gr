@@ -239,6 +239,8 @@ type model struct {
 	tour      *tour
 	tourCache [][]look.Span
 	tourKey   string
+	// tourBarLines is how many of the pinned lines are the tour's bar.
+	tourBarLines int
 	// comparing is the revisions picked to compare in the interdiff, by seq, if any.
 	comparing *[2]int
 	// jumps is the jump list and jumpAt the place in it, as in vim. restoring is set while going to
@@ -644,6 +646,9 @@ func (m *model) pinned() [][]look.Span {
 	if line := m.githubLine(); line != nil {
 		details = append(details[:len(details)-1:len(details)-1], line, details[len(details)-1])
 	}
+	if line := m.walkthroughLine(); line != nil {
+		details = append(details[:len(details)-1:len(details)-1], line, details[len(details)-1])
+	}
 	if line := m.newWorkLine(); line != nil {
 		// Before the blank line that ends them.
 		details = append(details[:len(details)-1:len(details)-1], line, details[len(details)-1])
@@ -828,9 +833,9 @@ func (m *model) frame() string {
 		}
 	}
 	mainLines := []string{m.mainHeader(mw)}
-	for _, l := range m.pinned() {
+	for i, l := range m.pinned() {
 		// Past the margin the overview's reader marks its item in, as its rows are.
-		mainLines = append(mainLines, m.r.th.Draw(look.Plain, mw, append([]look.Span{look.Default(" ")}, l...)...))
+		mainLines = append(mainLines, m.r.th.Draw(m.pinnedSurface(i), mw, append([]look.Span{look.Default(" ")}, l...)...))
 	}
 	mainLines = append(mainLines, body...)
 	navLines := m.renderSidebar(nw, bh)

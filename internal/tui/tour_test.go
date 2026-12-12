@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,17 +48,19 @@ func TestTour(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.drain(e.m.loadCmd())
-	if s := e.screen(); !strings.Contains(s, "Walkthrough: Say hello by Agent, 2 stops") {
+	if s := e.screen(); !strings.Contains(s, "Walkthrough .   Say hello by Agent, 2 stops") {
 		t.Errorf("the overview does not offer the walkthrough:\n%s", s)
 	}
 
-	e.press(".")
-	if s := e.screen(); !strings.Contains(s, "Walkthrough: Say hello  by Agent, 2 stops") || !strings.Contains(s, "Hi was too curt.") {
+	// Its button starts the tour, at its introduction.
+	e.click("pinned", "tour the walkthrough: next stop")
+	if s := e.screen(); !strings.Contains(s, "Say hello  by Agent, 2 stops") || !strings.Contains(s, "Hi was too curt.") ||
+		!strings.Contains(s, "Walkthrough  Intro   Greeting  1   2     Prev ,   Next .   x End ;") {
 		t.Errorf("the tour does not open on its introduction:\n%s", s)
 	}
 	at := e.m.current
 	e.press(".")
-	if s := e.screen(); !strings.Contains(s, "Stop 1 of 2  Greeting: Background  context") ||
+	if s := e.screen(); !strings.Contains(s, "Background  context") || !strings.Contains(s, "Stop 1 of 2, Greeting") ||
 		!strings.Contains(s, "What it prints.") || !strings.Contains(s, "Nothing to see.") {
 		t.Errorf("the first stop does not show with its chapter's summary:\n%s", s)
 	}
@@ -65,9 +68,10 @@ func TestTour(t *testing.T) {
 		t.Errorf("a stop without locations moved the view from %d to %d", at, e.m.current)
 	}
 
-	e.press(".")
-	if s := e.screen(); !strings.Contains(s, "Stop 2 of 2  Greeting: The new word  critical") ||
-		!strings.Contains(s, "at commit "+head[:7]+" main.go:3-4") {
+	// A stop's button goes to it.
+	e.click("tour-stop-1", "go to the stop")
+	if s := e.screen(); !strings.Contains(s, "The new word  CRITICAL") ||
+		!strings.Contains(s, "Stop 2 of 2, Greeting, at commit "+head[:7]+" main.go:3-4") {
 		t.Errorf("the second stop does not show where it is:\n%s", s)
 	}
 	v := e.m.views[e.m.current]
@@ -122,8 +126,20 @@ func TestTour(t *testing.T) {
 	if e.m.tour.stop != 0 {
 		t.Errorf("back went to stop %d, want 1", e.m.tour.stop+1)
 	}
-	e.press(";")
-	if s := e.screen(); e.m.tour != nil || strings.Contains(s, "Stop 1 of 2") {
-		t.Errorf("; left the tour on:\n%s", s)
+	e.click("tour", "previous walkthrough stop")
+	if e.m.tour.stop != -1 {
+		t.Errorf("Prev went to stop %d, want the introduction", e.m.tour.stop+1)
+	}
+	e.click("tour", "end the tour")
+	if s := e.screen(); e.m.tour != nil || strings.Contains(s, "Hi was too curt.") {
+		t.Errorf("End left the tour on:\n%s", s)
+	}
+	// Off the overview, the title bar offers it.
+	if got := e.shownControls("title"); !slices.Contains(got, "tour the walkthrough: next stop") {
+		t.Errorf("the title bar offers %q, want the walkthrough", got)
+	}
+	e.press(".", ";")
+	if e.m.tour != nil {
+		t.Errorf("; left the tour at %+v", e.m.tour)
 	}
 }

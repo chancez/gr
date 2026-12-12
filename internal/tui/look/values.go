@@ -433,3 +433,19 @@ func Border(s string, active bool) Span {
 	}
 	return sp(elBorder, s)
 }
+
+// Rule is the accent rule down the side of what stands out, as a walkthrough's stop.
+func Rule() Span { return glyph(elBorderActive, GlyphBar, false) }
+
+// Critical marks what matters most, as a walkthrough's critical stop.
+func Critical(s string) Span { return sp(elError, s).With(Strong) }
+
+// Current is the step a sequence is at, as a walkthrough's stop: a solid chip, which a click on
+// does nothing, since it is where you are.
+func Current(label string) []Span {
+	out := chip(sp(elDefault, " "), sp(elButton, label), sp(elDefault, " "))
+	for i := range out {
+		out[i].solid = true
+	}
+	return out
+}
