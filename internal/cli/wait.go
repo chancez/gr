@@ -17,18 +17,27 @@ var errWaitTimeout = errors.New("wait timed out")
 func (a *app) waitCommand() *cobra.Command {
 	var cf changeRef
 	var timeout time.Duration
+	var since string
 	cmd := &cobra.Command{
 		Use:   "wait [change]",
 		Short: "Wait for a review to be submitted",
 		Long: `Wait until someone else submits a review on a change, then print it and exit. Reviews by
 the author are skipped, so an agent waiting for its reviewer sets GR_AUTHOR. A branch with no open
-change yet is waited on until one is opened and reviewed.
+change yet is waited on until one is opened and reviewed. Only reviews submitted after --since
+count, by default the time gr wait starts.
 
 ` + changeArgHelp,
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: completeArgs(a.completeChangeOrTarget),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			since := time.Now()
+			from := time.Now()
+			if since != "" {
+				t, err := time.Parse(time.RFC3339Nano, since)
+				if err != nil {
+					return fmt.Errorf("--since: %w", err)
+				}
+				from = t
+			}
 			ctx := cmd.Context()
 			if timeout > 0 {
 				var cancel context.CancelFunc
@@ -43,7 +52,7 @@ change yet is waited on until one is opened and reviewed.
 				_, c, _, err := a.findChange(ctx, cf, firstArg(args), false)
 				return c, err
 			}
-			change, r, err := svc.WaitForReview(ctx, find, since)
+			change, r, err := svc.WaitForReview(ctx, find, from)
 			if errors.Is(context.Cause(ctx), errWaitTimeout) {
 				return fmt.Errorf("no review in %s", timeout)
 			}
@@ -66,5 +75,6 @@ change yet is waited on until one is opened and reviewed.
 	}
 	cf.register(cmd)
 	cmd.Flags().DurationVar(&timeout, "timeout", 0, "give up after this long, as 30m (default: wait forever)")
+	cmd.Flags().StringVar(&since, "since", "", "count reviews submitted after this RFC 3339 time (default: now)")
 	return cmd
 }

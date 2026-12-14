@@ -763,6 +763,27 @@ func TestWait(t *testing.T) {
 	})
 }
 
+// --since counts a review submitted before gr wait started.
+func TestWaitSince(t *testing.T) {
+	outer := newCLIEnv(t)
+	outer.repo.Write("f.txt", "one\n")
+	outer.repo.Commit("root")
+	outer.repo.Git("checkout", "-q", "-b", "feature")
+	outer.repo.Write("f.txt", "two\n")
+	outer.repo.Commit("change")
+	synctest.Test(t, func(t *testing.T) {
+		e := *outer
+		e.t = t
+		since := time.Now().Format(time.RFC3339Nano)
+		time.Sleep(time.Second)
+		e.run("Human", "submit", "-m", "looks off")
+		want := "review #1 on change #1 by Human: comment\n\nlooks off\n"
+		if diff := cmp.Diff(want, e.run("agent", "wait", "--since", since)); diff != "" {
+			t.Errorf("wait --since output mismatch (-want +got):\n%s", diff)
+		}
+	})
+}
+
 func TestWaitTimeout(t *testing.T) {
 	outer := newCLIEnv(t)
 	outer.repo.Write("f.txt", "one\n")
