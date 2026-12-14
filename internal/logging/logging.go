@@ -19,6 +19,15 @@ const maxSize = 10 << 20
 
 // DefaultPath is $XDG_STATE_HOME/gr/gr.log, defaulting to ~/.local/state/gr/gr.log.
 func DefaultPath() (string, error) {
+	dir, err := StateDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "gr.log"), nil
+}
+
+// StateDir is $XDG_STATE_HOME/gr, defaulting to ~/.local/state/gr.
+func StateDir() (string, error) {
 	dir := os.Getenv("XDG_STATE_HOME")
 	if dir == "" {
 		home, err := os.UserHomeDir()
@@ -27,7 +36,7 @@ func DefaultPath() (string, error) {
 		}
 		dir = filepath.Join(home, ".local", "state")
 	}
-	return filepath.Join(dir, "gr", "gr.log"), nil
+	return filepath.Join(dir, "gr"), nil
 }
 
 // ParseLevel reads a level name: debug, info, warn, or error. Empty is info.

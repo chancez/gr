@@ -28,34 +28,38 @@ type cliEnv struct {
 
 func newCLIEnv(t *testing.T) *cliEnv {
 	dir := t.TempDir()
-	// Not the user's config file.
+	// Not the user's config file, nor their state, as gr wait's sessions.
 	t.Setenv("GR_CONFIG", filepath.Join(dir, "config.toml"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
 	return &cliEnv{t: t, repo: gittest.New(t), db: filepath.Join(dir, "gr.db"), log: filepath.Join(dir, "gr.log")}
 }
 
-// run runs gr as author and returns stdout.
-func (e *cliEnv) run(author string, args ...string) string {
-	e.t.Helper()
-	var stdout, stderr bytes.Buffer
-	a := &app{stdin: strings.NewReader(""), stdout: &stdout, stderr: &stderr, logPath: e.log}
-	defer a.close()
-	cmd := a.rootCommand()
-	cmd.SetArgs(append([]string{"--db", e.db, "-C", e.repo.Dir, "--author", author}, args...))
-	if err := cmd.ExecuteContext(e.t.Context()); err != nil {
-		e.t.Fatalf("gr %s: %v\n%s", strings.Join(args, " "), err, stderr.String())
-	}
-	return stdout.String()
-}
-
-// runErr runs gr as author and returns its error, failing the test if it succeeds.
-func (e *cliEnv) runErr(author string, args ...string) error {
-	e.t.Helper()
+// exec runs gr as author and returns stdout, stderr, and its error. Unlike run and runErr, it
+// may be called from any goroutine.
+func (e *cliEnv) exec(author string, args ...string) (string, string, error) {
 	var stdout, stderr bytes.Buffer
 	a := &app{stdin: strings.NewReader(""), stdout: &stdout, stderr: &stderr, logPath: e.log}
 	defer a.close()
 	cmd := a.rootCommand()
 	cmd.SetArgs(append([]string{"--db", e.db, "-C", e.repo.Dir, "--author", author}, args...))
 	err := cmd.ExecuteContext(e.t.Context())
+	return stdout.String(), stderr.String(), err
+}
+
+// run runs gr as author and returns stdout.
+func (e *cliEnv) run(author string, args ...string) string {
+	e.t.Helper()
+	stdout, stderr, err := e.exec(author, args...)
+	if err != nil {
+		e.t.Fatalf("gr %s: %v\n%s", strings.Join(args, " "), err, stderr)
+	}
+	return stdout
+}
+
+// runErr runs gr as author and returns its error, failing the test if it succeeds.
+func (e *cliEnv) runErr(author string, args ...string) error {
+	e.t.Helper()
+	_, _, err := e.exec(author, args...)
 	if err == nil {
 		e.t.Fatalf("gr %s succeeded, want an error", strings.Join(args, " "))
 	}
@@ -780,6 +784,58 @@ func TestWaitSince(t *testing.T) {
 		want := "review #1 on change #1 by Human: comment\n\nlooks off\n"
 		if diff := cmp.Diff(want, e.run("agent", "wait", "--since", since)); diff != "" {
 			t.Errorf("wait --since output mismatch (-want +got):\n%s", diff)
+		}
+	})
+}
+
+// A wait for a session takes over from the session's earlier wait, and the next one counts a review
+// submitted while none was waiting.
+func TestWaitSession(t *testing.T) {
+	outer := newCLIEnv(t)
+	outer.repo.Write("f.txt", "one\n")
+	outer.repo.Commit("root")
+	outer.repo.Git("checkout", "-q", "-b", "feature")
+	outer.repo.Write("f.txt", "two\n")
+	outer.repo.Commit("change")
+	synctest.Test(t, func(t *testing.T) {
+		e := *outer
+		e.t = t
+		type result struct {
+			out string
+			err string
+		}
+		wait := func() <-chan result {
+			c := make(chan result, 1)
+			go func() {
+				out, _, err := e.exec("agent", "wait", "--session", "s1")
+				r := result{out: out}
+				if err != nil {
+					r.err = err.Error()
+				}
+				c <- r
+			}()
+			return c
+		}
+		first := wait()
+		time.Sleep(time.Second)
+		second := wait()
+		var got []result
+		got = append(got, <-first)
+		time.Sleep(time.Second)
+		e.run("Human", "submit", "-m", "one")
+		got = append(got, <-second)
+		time.Sleep(time.Second)
+		// Submitted while nothing waits, as when the agent is busy.
+		e.run("Human", "submit", "-m", "two")
+		got = append(got, <-wait())
+
+		want := []result{
+			{err: "a later gr wait for this session took over"},
+			{out: "review #1 on change #1 by Human: comment\n\none\n"},
+			{out: "review #2 on change #1 by Human: comment\n\ntwo\n"},
+		}
+		if diff := cmp.Diff(want, got, cmp.AllowUnexported(result{})); diff != "" {
+			t.Errorf("waits mismatch (-want +got):\n%s", diff)
 		}
 	})
 }
