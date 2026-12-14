@@ -278,6 +278,48 @@ gr mark --commit HEAD                      # reviewed; -p for a file, gr change 
 gr submit --request-changes -m "Summary."
 ```
 
+### Wake an agent on feedback
+
+`gr wait` blocks until someone other than its author submits a review or publishes a reply on the
+current branch's change, then prints what they published. Each new review or reply restarts a
+settle time, `wait.settle` in the config or `--settle`, 15s by default, so replying to several
+threads in a row wakes the agent once.
+
+[`contrib/claude/gr-wake.sh`](contrib/claude/gr-wake.sh) runs it as a Claude Code Stop hook: after
+every turn it waits in the background, and on feedback wakes the session to use the `gr` skill.
+Nothing is typed into the session's prompt. Copy or link it into `~/.claude/scripts`, then add it
+to the `Stop` hooks in `~/.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/scripts/gr-wake.sh",
+            "timeout": 1900,
+            "asyncRewake": true
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+`asyncRewake` runs the hook in the background and wakes Claude when it exits 2. The script waits
+up to 30 minutes; the hook's `timeout` must outlast that and the settle time, or Claude Code kills
+the wait while it settles.
+
+The script waits as `GR_AUTHOR`, `Claude` unless set, so the reviewer's feedback is not skipped as
+the agent's own. It passes the session's id as `--session`: a new turn's wait takes over from the
+last one, and counts what was published while the agent was busy.
+
+The hook only listens once a turn ends, and stops after 30 minutes idle until the next turn; what
+is published in between wakes the agent at the end of its next turn.
+
 ## Docs
 
 - [docs/design.md](docs/design.md): what gr does and why
