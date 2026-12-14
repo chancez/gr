@@ -130,6 +130,9 @@ function M.entries()
     add("Submit review...", function()
       gr.submit()
     end)
+    add("Pull reviews from GitHub", function()
+      gr.pull()
+    end)
   end
   -- No separator after the last group.
   while out[#out] == "-" do

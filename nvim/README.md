@@ -67,6 +67,7 @@ place, and `:Gr change` the branch's again.
 | `:Gr submit [comment\|approve\|request-changes]` | submit your draft review, with a summary; the verdicts offered include each without one |
 | `:Gr submit! [verdict]` | submit it without a summary, as the TUI's `A`, `R`, and `C` |
 | `:Gr discard` | discard your draft review |
+| `:Gr pull [<pr>]` | pull the change's reviews and comments from GitHub, through `gh`: from pull request `<pr>`, a number or URL, else the one it was pulled from, else its branch's; asks for one when there is none |
 | `:Gr diff [commit]` | the change's diff in a new tab, or a commit's |
 | `:Gr commits` | pick one of the change's commits to diff |
 | `:Gr files` | the change's files in the quickfix list, reviewed ones checked |
@@ -84,7 +85,7 @@ under the mouse, which needs `'mousemoveevent'`, set unless `hover = false`.
 A right-click puts gr's entries first in Neovim's menu, for what was clicked: the thread, to
 reply, resolve, address, open, fold, or show all of it; the comment, to copy, edit, or delete;
 the lines and the file, to comment on or mark reviewed; and the change, to comment on, list its
-threads, diff, or submit. `menu = false` leaves them out.
+threads, diff, submit, or pull from GitHub. `menu = false` leaves them out.
 
 A comment goes on the change's whole diff, or in a commit's diff view, on the commit. The comment
 box opens under the lines it is on, or above them when there is no room under, and highlights

@@ -1,0 +1,44 @@
+{
+  "data": {
+    "viewer": {"login": "carol"},
+    "repository": {
+      "owner": {"login": "acme"},
+      "name": "widgets",
+      "pullRequest": {
+        "number": 7,
+        "url": "https://github.com/acme/widgets/pull/7",
+        "title": "Change three",
+        "state": "OPEN",
+        "baseRefName": "main",
+        "headRefName": "feature",
+        "baseRefOid": "1111111111111111111111111111111111111111",
+        "headRefOid": "2222222222222222222222222222222222222222",
+        "reviews": {
+          "pageInfo": {"hasNextPage": false},
+          "nodes": [
+            {"id": "PRR_alice", "author": {"login": "alice"}, "state": "CHANGES_REQUESTED", "body": "Needs work.", "submittedAt": "2026-01-02T10:00:00Z", "commit": {"oid": "2222222222222222222222222222222222222222"}}
+          ]
+        },
+        "reviewThreads": {
+          "pageInfo": {"hasNextPage": false},
+          "nodes": [
+            {
+              "id": "PRRT_three", "isResolved": false, "resolvedBy": null,
+              "path": "a.txt", "diffSide": "RIGHT", "line": 3, "startLine": null, "originalLine": 3, "originalStartLine": null, "subjectType": "LINE",
+              "comments": {
+                "pageInfo": {"hasNextPage": false},
+                "nodes": [
+                  {"id": "PRRC_why", "author": {"login": "alice"}, "body": "Why upper case?", "createdAt": "2026-01-02T09:58:00Z", "diffHunk": "@@ -1,5 +1,5 @@\n one\n two\n-three\n+THREE", "originalCommit": {"oid": "2222222222222222222222222222222222222222"}, "pullRequestReview": {"id": "PRR_alice"}}
+                ]
+              }
+            }
+          ]
+        },
+        "comments": {
+          "pageInfo": {"hasNextPage": false},
+          "nodes": []
+        }
+      }
+    }
+  }
+}

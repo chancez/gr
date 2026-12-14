@@ -695,6 +695,63 @@ function M.discard()
   end)
 end
 
+--- What a pull changed, as gr says it: "2 reviews, 3 threads, 4 comments (1 outdated), 1 resolved".
+local function pulled_summary(p)
+  local function plural(n, one)
+    return n .. " " .. one .. (n == 1 and "" or "s")
+  end
+  local s =
+    table.concat({ plural(p.reviews, "review"), plural(p.threads, "thread"), plural(p.comments, "comment") }, ", ")
+  if p.outdated > 0 then
+    s = s .. " (" .. p.outdated .. " outdated)"
+  end
+  for _, k in ipairs({ "edited", "resolved", "reopened", "removed" }) do
+    if p[k] > 0 then
+      s = s .. ", " .. p[k] .. " " .. k
+    end
+  end
+  return s
+end
+
+--- Pulls the reviews and comments of pull request spec, a number or URL, into root's change, then
+--- calls cb(err, pulled) with what gr printed. With no spec, the one the change was pulled from,
+--- else its branch's.
+function M.pull_github(root, spec, cb)
+  local args = { "github", "pull" }
+  if spec and spec ~= "" then
+    table.insert(args, spec)
+  end
+  cli.gr(root, vim.list_extend(args, repo.change_args(repo.get(root))), nil, after_write(root, cb))
+end
+
+--- Pulls the change's reviews and comments from GitHub, from pull request spec if given, asking
+--- for one when gr finds none.
+function M.pull(spec)
+  local root = root_of()
+  if not root then
+    return report("not in a git repository")
+  end
+  local function pull(s)
+    notify("pulling from GitHub...")
+    M.pull_github(root, s, function(err, p)
+      -- A branch with no pull request, or a change of no branch.
+      if err and (err:find("no pull request", 1, true) or err:find("name its pull request", 1, true)) then
+        return vim.ui.input({ prompt = err .. "; link one (number or URL): " }, function(input)
+          input = input and vim.trim(input)
+          if input and input ~= "" then
+            pull(input)
+          end
+        end)
+      end
+      report(err)
+      if not err then
+        notify("pulled " .. p.pr .. ": " .. pulled_summary(p))
+      end
+    end)
+  end
+  pull(spec)
+end
+
 --- Marks buffer buf's file reviewed, or unmarks it: in the commit a diff view shows, else in the
 --- change's whole diff. Calls cb(err) when done, or reports.
 function M.mark(reviewed, buf, cb)
@@ -993,6 +1050,9 @@ local subcommands = {
     M.submit(a.args[1], a.bang)
   end,
   discard = M.discard,
+  pull = function(a)
+    M.pull(a.args[1])
+  end,
   mark = function()
     M.mark(true)
   end,
@@ -1073,6 +1133,7 @@ local descriptions = {
   { "submit", "submit your review" },
   { "submit!", "submit your review without a summary" },
   { "discard", "discard your draft review" },
+  { "pull", "pull the change's reviews from its GitHub pull request" },
   { "change", "follow the current branch's change again" },
   { "refresh", "reload the change's threads" },
   { "tui", "open gr's TUI in a new tab" },

@@ -44,6 +44,7 @@ T["the right-click menu has entries for the thread, the lines, the file, and the
     "gr: Threads of change #1",
     "gr: Diff of change #1",
     "gr: Submit review...",
+    "gr: Pull reviews from GitHub",
   }, entries())
 
   -- Resolve, the second, runs as the entry would.
