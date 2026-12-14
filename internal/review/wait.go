@@ -46,15 +46,18 @@ func (f Feedback) Latest() time.Time {
 }
 
 // WaitForFeedback blocks until someone other than the author submits a review or publishes a
-// reply after since on the change find returns, and returns everything they published since.
-// find reporting store.ErrNotFound is waited out, as a change nobody has opened yet.
-func (s *Service) WaitForFeedback(ctx context.Context, find func(context.Context) (store.Change, error), since time.Time) (Feedback, error) {
+// reply after since on the change find returns, then until nothing more is published for settle,
+// and returns everything they published since. find reporting store.ErrNotFound is waited out, as
+// a change nobody has opened yet. If ctx ends while settling, what was found is returned with
+// ctx's error.
+func (s *Service) WaitForFeedback(ctx context.Context, find func(context.Context) (store.Change, error), since time.Time, settle time.Duration) (Feedback, error) {
 	w, err := s.store.DataVersion(ctx)
 	if err != nil {
 		return Feedback{}, err
 	}
 	defer w.Close()
 	var change store.Change
+	var f Feedback
 	var last int64
 	ticker := time.NewTicker(waitPoll)
 	defer ticker.Stop()
@@ -62,7 +65,7 @@ func (s *Service) WaitForFeedback(ctx context.Context, find func(context.Context
 		if !first {
 			select {
 			case <-ctx.Done():
-				return Feedback{}, ctx.Err()
+				return f, ctx.Err()
 			case <-ticker.C:
 			}
 		}
@@ -71,22 +74,20 @@ func (s *Service) WaitForFeedback(ctx context.Context, find func(context.Context
 		if err != nil {
 			return Feedback{}, err
 		}
-		if !first && v == last {
-			continue
-		}
-		last = v
-		if change.ID == "" {
-			if change, err = find(ctx); errors.Is(err, store.ErrNotFound) {
-				continue
-			} else if err != nil {
+		if first || v != last {
+			last = v
+			if change.ID == "" {
+				if change, err = find(ctx); errors.Is(err, store.ErrNotFound) {
+					continue
+				} else if err != nil {
+					return Feedback{}, err
+				}
+			}
+			if f, err = s.feedback(ctx, change, since); err != nil {
 				return Feedback{}, err
 			}
 		}
-		f, err := s.feedback(ctx, change, since)
-		if err != nil {
-			return Feedback{}, err
-		}
-		if !f.Empty() {
+		if !f.Empty() && !time.Now().Before(f.Latest().Add(settle)) {
 			return f, nil
 		}
 	}

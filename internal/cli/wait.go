@@ -25,6 +25,10 @@ var (
 	errTakenOver = errors.New("taken over")
 )
 
+// defaultSettle is how long gr wait lets feedback go quiet before returning it, unless the config
+// or --settle says otherwise.
+const defaultSettle = 15 * time.Second
+
 // sessionPoll is how often a session's wait looks for a later one taking over.
 const sessionPoll = time.Second
 
@@ -33,14 +37,16 @@ var sessionName = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
 
 func (a *app) waitCommand() *cobra.Command {
 	var cf changeRef
-	var timeout time.Duration
+	var timeout, settle time.Duration
 	var since, session string
 	cmd := &cobra.Command{
 		Use:   "wait [change]",
 		Short: "Wait for a review or a reply",
 		Long: `Wait until someone else submits a review or publishes a reply on a change, then print every
 review and reply since and exit. The author's own are skipped, so an agent waiting for its reviewer
-sets GR_AUTHOR. A branch with no open change yet is waited on until one is opened and reviewed. Only
+sets GR_AUTHOR. Once something is published, gr wait waits until nothing more is for --settle, by
+default wait.settle in the config or 15s, so a reviewer replying to several threads in a row is
+returned as one. A branch with no open change yet is waited on until one is opened and reviewed. Only
 what was published after --since counts, by default the time gr wait starts.
 
 With --session, a wait takes over from an earlier one with the same session, which exits with an
@@ -91,14 +97,20 @@ between them.
 				_, c, _, err := a.findChange(ctx, cf, firstArg(args), false)
 				return c, err
 			}
-			f, err := svc.WaitForFeedback(ctx, find, from)
+			if !cmd.Flags().Changed("settle") {
+				settle = defaultSettle
+				if a.config.Wait.Settle != nil {
+					settle = time.Duration(*a.config.Wait.Settle)
+				}
+			}
+			f, err := svc.WaitForFeedback(ctx, find, from, settle)
 			switch cause := context.Cause(ctx); {
-			case errors.Is(cause, errWaitTimeout):
+			case errors.Is(cause, errWaitTimeout) && f.Empty():
 				return fmt.Errorf("no review or reply in %s", timeout)
 			case errors.Is(cause, errTakenOver):
 				return errors.New("a later gr wait for this session took over")
 			}
-			if err != nil {
+			if err != nil && f.Empty() {
 				return err
 			}
 			if s != nil {
@@ -131,6 +143,7 @@ between them.
 	}
 	cf.register(cmd)
 	cmd.Flags().DurationVar(&timeout, "timeout", 0, "give up after this long, as 30m (default: wait forever)")
+	cmd.Flags().DurationVar(&settle, "settle", defaultSettle, "return once nothing more is published for this long (default: wait.settle in the config)")
 	cmd.Flags().StringVar(&since, "since", "", "count reviews submitted after this RFC 3339 time (default: now)")
 	cmd.Flags().StringVar(&session, "session", "", "take over from an earlier wait for this session, and count reviews since its last")
 	return cmd

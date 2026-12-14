@@ -184,6 +184,9 @@ timeout = "2m"         # how long one git command may run before it is killed; "
 
 [github]
 skip_authors = ["*[bot]", "codecov"]  # logins gr github pull leaves out, and removes once pulled; * is the only wildcard
+
+[wait]
+settle = "30s"         # how long gr wait lets reviews and replies go quiet before returning them; "0s" returns at once; default 15s
 ```
 
 ## Ignore files

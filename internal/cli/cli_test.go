@@ -887,6 +887,49 @@ func TestWaitReplies(t *testing.T) {
 	})
 }
 
+// gr wait returns replies published within wait.settle of each other together, and --settle
+// overrides the config.
+func TestWaitSettle(t *testing.T) {
+	outer := newCLIEnv(t)
+	if err := os.WriteFile(os.Getenv("GR_CONFIG"), []byte("[wait]\nsettle = \"1m\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outer.repo.Write("f.txt", "one\n")
+	outer.repo.Commit("root")
+	outer.repo.Git("checkout", "-q", "-b", "feature")
+	outer.repo.Write("f.txt", "two\n")
+	outer.repo.Commit("change")
+	synctest.Test(t, func(t *testing.T) {
+		e := *outer
+		e.t = t
+		e.run("Human", "submit", "-m", "fix it")
+		time.Sleep(time.Second)
+		wait := func(args ...string) <-chan string {
+			c := make(chan string, 1)
+			go func() { c <- e.run("agent", append([]string{"wait"}, args...)...) }()
+			time.Sleep(time.Second)
+			return c
+		}
+		var got []string
+		settled := wait()
+		e.run("Human", "reply", "r1", "-m", "first")
+		time.Sleep(30 * time.Second)
+		e.run("Human", "reply", "r1", "-m", "second")
+		got = append(got, <-settled)
+		now := wait("--settle", "0s")
+		e.run("Human", "reply", "r1", "-m", "third")
+		got = append(got, <-now)
+
+		want := []string{
+			"reply on thread r1 of change #1 by Human:\n\nfirst\n\nreply on thread r1 of change #1 by Human:\n\nsecond\n",
+			"reply on thread r1 of change #1 by Human:\n\nthird\n",
+		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("waits mismatch (-want +got):\n%s", diff)
+		}
+	})
+}
+
 func TestWaitTimeout(t *testing.T) {
 	outer := newCLIEnv(t)
 	outer.repo.Write("f.txt", "one\n")

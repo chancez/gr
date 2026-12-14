@@ -21,6 +21,15 @@ type Config struct {
 	Editor Editor `toml:"editor"`
 	Git    Git    `toml:"git"`
 	GitHub GitHub `toml:"github"`
+	Wait   Wait   `toml:"wait"`
+}
+
+// Wait is how gr wait waits.
+type Wait struct {
+	// Settle is how long gr wait lets feedback go quiet before returning it, as "15s", so a reviewer
+	// replying to several threads wakes an agent once. Zero returns at once, and unset is gr's
+	// default.
+	Settle *Duration `toml:"settle"`
 }
 
 // GitHub is what gr github pull brings in.
