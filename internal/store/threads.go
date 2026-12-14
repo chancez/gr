@@ -290,6 +290,29 @@ func (q queries) ListComments(ctx context.Context, threadID string, viewer Autho
 	return comments, rows.Err()
 }
 
+// PublishedReplies lists the comments on a change's threads that were published outside a review,
+// in order.
+func (q queries) PublishedReplies(ctx context.Context, changeID string) ([]Comment, error) {
+	rows, err := q.q.QueryContext(ctx,
+		`SELECT `+prefixed("c", commentColumns)+` FROM comments c JOIN threads t ON t.id = c.thread_id
+		WHERE t.change_id = ? AND c.review_id IS NULL
+		ORDER BY c.created_at, c.id`,
+		changeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var comments []Comment
+	for rows.Next() {
+		c, err := scanComment(rows)
+		if err != nil {
+			return nil, err
+		}
+		comments = append(comments, c)
+	}
+	return comments, rows.Err()
+}
+
 // EditComment replaces a comment's body.
 func (q queries) EditComment(ctx context.Context, id, body string) error {
 	return q.execOne(ctx, "comment "+id,

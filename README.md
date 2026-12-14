@@ -260,7 +260,7 @@ gr reply 3 -m "Fixed in the next commit."
 gr address 3                               # for the reviewer to confirm and resolve
 gr threads --commit HEAD --json            # threads on one commit, in any change
 gr diff --json                             # files and hunks of the whole diff; --commit for one commit
-gr wait --session ID --timeout 30m         # block until someone else submits a review
+gr wait --session ID --timeout 30m         # block until someone else reviews or replies
 ```
 
 Reviewing works the same way:

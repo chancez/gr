@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chancez/gr/internal/logging"
+	"github.com/chancez/gr/internal/review"
 	"github.com/chancez/gr/internal/store"
 )
 
@@ -36,14 +37,14 @@ func (a *app) waitCommand() *cobra.Command {
 	var since, session string
 	cmd := &cobra.Command{
 		Use:   "wait [change]",
-		Short: "Wait for a review to be submitted",
-		Long: `Wait until someone else submits a review on a change, then print every review submitted since
-and exit. Reviews by the author are skipped, so an agent waiting for its reviewer sets GR_AUTHOR. A
-branch with no open change yet is waited on until one is opened and reviewed. Only reviews
-submitted after --since count, by default the time gr wait starts.
+		Short: "Wait for a review or a reply",
+		Long: `Wait until someone else submits a review or publishes a reply on a change, then print every
+review and reply since and exit. The author's own are skipped, so an agent waiting for its reviewer
+sets GR_AUTHOR. A branch with no open change yet is waited on until one is opened and reviewed. Only
+what was published after --since counts, by default the time gr wait starts.
 
 With --session, a wait takes over from an earlier one with the same session, which exits with an
-error, and counts reviews submitted since the session's last wait returned. An agent's hook that
+error, and counts what was published since the session's last wait returned. An agent's hook that
 waits after every turn passes its session id, so one wait runs at a time and no review is missed
 between them.
 
@@ -90,10 +91,10 @@ between them.
 				_, c, _, err := a.findChange(ctx, cf, firstArg(args), false)
 				return c, err
 			}
-			change, reviews, err := svc.WaitForReview(ctx, find, from)
+			f, err := svc.WaitForFeedback(ctx, find, from)
 			switch cause := context.Cause(ctx); {
 			case errors.Is(cause, errWaitTimeout):
-				return fmt.Errorf("no review in %s", timeout)
+				return fmt.Errorf("no review or reply in %s", timeout)
 			case errors.Is(cause, errTakenOver):
 				return errors.New("a later gr wait for this session took over")
 			}
@@ -101,29 +102,30 @@ between them.
 				return err
 			}
 			if s != nil {
-				if err := s.advance(reviews[len(reviews)-1].SubmittedAt); err != nil {
+				if err := s.advance(f.Latest()); err != nil {
 					return err
 				}
 			}
 			if a.json {
-				l := newLookups(svc)
-				out := make([]reviewJSON, len(reviews))
-				for i, r := range reviews {
-					if out[i], err = l.review(ctx, r); err != nil {
-						return err
-					}
+				out, err := feedbackJSONOf(ctx, newLookups(svc), f)
+				if err != nil {
+					return err
 				}
 				return a.printJSON(out)
 			}
-			for i, r := range reviews {
-				if i > 0 {
-					fmt.Fprintln(a.stdout)
-				}
-				fmt.Fprintf(a.stdout, "review #%d on change #%d by %s: %s\n", r.Seq, change.Seq, r.Author, r.Verdict)
+			var entries []string
+			for _, r := range f.Reviews {
+				e := fmt.Sprintf("review #%d on change #%d by %s: %s\n", r.Seq, f.Change.Seq, r.Author, r.Verdict)
 				if r.Body != "" {
-					fmt.Fprintf(a.stdout, "\n%s\n", r.Body)
+					e += "\n" + r.Body + "\n"
 				}
+				entries = append(entries, e)
 			}
+			for _, r := range f.Replies {
+				entries = append(entries, fmt.Sprintf("reply on thread %s of change #%d by %s:\n\n%s\n",
+					r.Thread.Label(), f.Change.Seq, r.Comment.Author, r.Comment.Body))
+			}
+			fmt.Fprint(a.stdout, strings.Join(entries, "\n"))
 			return nil
 		},
 	}
@@ -215,4 +217,46 @@ func writeAtomic(path, content string) error {
 		return err
 	}
 	return os.Rename(f.Name(), path)
+}
+
+// feedbackJSON is what gr wait --json prints.
+type feedbackJSON struct {
+	Change  int          `json:"change"`
+	Reviews []reviewJSON `json:"reviews"`
+	Replies []replyJSON  `json:"replies"`
+}
+
+// replyJSON is a reply published outside a review, with the ref of its thread.
+type replyJSON struct {
+	Thread  string      `json:"thread"`
+	Comment commentJSON `json:"comment"`
+}
+
+func feedbackJSONOf(ctx context.Context, l *lookups, f review.Feedback) (feedbackJSON, error) {
+	out := feedbackJSON{
+		Change:  f.Change.Seq,
+		Reviews: []reviewJSON{},
+		Replies: []replyJSON{},
+	}
+	for _, r := range f.Reviews {
+		j, err := l.review(ctx, r)
+		if err != nil {
+			return feedbackJSON{}, err
+		}
+		out.Reviews = append(out.Reviews, j)
+	}
+	for _, r := range f.Replies {
+		c := r.Comment
+		out.Replies = append(out.Replies, replyJSON{
+			Thread: r.Thread.Ref(),
+			Comment: commentJSON{
+				ID:        c.ID,
+				Author:    toAuthor(c.Author),
+				Body:      c.Body,
+				CreatedAt: c.CreatedAt,
+				UpdatedAt: c.UpdatedAt,
+			},
+		})
+	}
+	return out, nil
 }

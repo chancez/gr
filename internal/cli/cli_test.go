@@ -840,6 +840,53 @@ func TestWaitSession(t *testing.T) {
 	})
 }
 
+// gr wait counts a reply someone else publishes, not one of the author's own.
+func TestWaitReplies(t *testing.T) {
+	outer := newCLIEnv(t)
+	outer.repo.Write("f.txt", "one\n")
+	outer.repo.Commit("root")
+	outer.repo.Git("checkout", "-q", "-b", "feature")
+	outer.repo.Write("f.txt", "two\n")
+	outer.repo.Commit("change")
+	synctest.Test(t, func(t *testing.T) {
+		e := *outer
+		e.t = t
+		human := "Human <h@example.com>"
+		before := time.Now().Format(time.RFC3339Nano)
+		time.Sleep(time.Second)
+		e.run(human, "submit", "-m", "fix it")
+		time.Sleep(time.Second)
+		got := make(chan string)
+		go func() { got <- e.run("agent", "wait") }()
+		time.Sleep(time.Second)
+		e.run("agent", "reply", "r1", "-m", "done")
+		time.Sleep(time.Second)
+		e.run(human, "reply", "r1", "-m", "not quite")
+		want := "reply on thread r1 of change #1 by Human <h@example.com>:\n\nnot quite\n"
+		if diff := cmp.Diff(want, <-got); diff != "" {
+			t.Errorf("wait output mismatch (-want +got):\n%s", diff)
+		}
+
+		var all feedbackJSON
+		if err := json.Unmarshal([]byte(e.run("agent", "wait", "--json", "--since", before)), &all); err != nil {
+			t.Fatal(err)
+		}
+		hj := authorJSON{Name: "Human", Email: "h@example.com"}
+		wantJSON := feedbackJSON{
+			Change:  1,
+			Reviews: []reviewJSON{{Seq: 1, Author: hj, State: "submitted", Verdict: "comment", Body: "fix it", Revision: 1}},
+			Replies: []replyJSON{{Thread: "r1", Comment: commentJSON{Author: hj, Body: "not quite"}}},
+		}
+		ignore := cmp.Options{
+			cmpopts.IgnoreFields(reviewJSON{}, "ID", "CreatedAt", "SubmittedAt"),
+			cmpopts.IgnoreFields(commentJSON{}, "ID", "CreatedAt", "UpdatedAt"),
+		}
+		if diff := cmp.Diff(wantJSON, all, ignore); diff != "" {
+			t.Errorf("wait --json mismatch (-want +got):\n%s", diff)
+		}
+	})
+}
+
 func TestWaitTimeout(t *testing.T) {
 	outer := newCLIEnv(t)
 	outer.repo.Write("f.txt", "one\n")
@@ -849,7 +896,7 @@ func TestWaitTimeout(t *testing.T) {
 		e := *outer
 		e.t = t
 		err := e.runErr("agent", "wait", "--timeout", "5m")
-		if diff := cmp.Diff("no review in 5m0s", err.Error()); diff != "" {
+		if diff := cmp.Diff("no review or reply in 5m0s", err.Error()); diff != "" {
 			t.Errorf("wait error mismatch (-want +got):\n%s", diff)
 		}
 	})
