@@ -224,10 +224,16 @@ func (s *Service) cut(ctx context.Context, branch, baseBranch string) (base, hea
 		return "", "", "", err
 	}
 	refs := s.cutRefs(ctx, baseBranch)
-	if base, err = s.git.MergeBase(ctx, refs[0].ref, head); err != nil {
-		return "", "", "", fmt.Errorf("find merge base of %s and %s: %w", baseBranch, branch, err)
+	// A base branch deleted, as once it lands, leaves the default branch to cut at.
+	if _, err := s.git.ResolveCommit(ctx, refs[0].ref); err != nil {
+		if rest := slices.DeleteFunc(slices.Clone(refs), func(r cutRef) bool { return r.branch == baseBranch }); len(rest) > 0 {
+			refs = rest
+		}
 	}
-	onto = baseBranch
+	if base, err = s.git.MergeBase(ctx, refs[0].ref, head); err != nil {
+		return "", "", "", fmt.Errorf("find merge base of %s and %s: %w", refs[0].branch, branch, err)
+	}
+	onto = refs[0].branch
 	for _, r := range refs[1:] {
 		mb, err := s.git.MergeBase(ctx, r.ref, head)
 		if err != nil || mb == base {
