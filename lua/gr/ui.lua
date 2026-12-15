@@ -229,14 +229,16 @@ function M.compose(opts)
   end
   map("n", "q", cancel)
   map("n", "<Esc>", cancel)
-  local bar = { {
-    opts.submit_label or "add to review",
-    function()
-      submit(false)
-    end,
-    "save",
-    "<C-s>",
-  } }
+  local bar = {
+    {
+      opts.submit_label or "add to review",
+      function()
+        submit(false)
+      end,
+      "save",
+      "<C-s>",
+    },
+  }
   if opts.publish then
     table.insert(bar, {
       "comment now",

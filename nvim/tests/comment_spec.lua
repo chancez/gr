@@ -222,7 +222,11 @@ T[":Gr next lands on the line a thread's comments hang from, and shows them"] = 
   local win = vim.api.nvim_get_current_win()
   local top = vim.fn.win_screenpos(win)[1]
   local comments_end = vim.fn.screenpos(win, 4, 1).row + #h.virt_lines(buf)
-  h.eq(true, vim.fn.screenpos(win, 2, 1).row >= top and comments_end <= top + vim.api.nvim_win_get_height(win), "in view")
+  h.eq(
+    true,
+    vim.fn.screenpos(win, 2, 1).row >= top and comments_end <= top + vim.api.nvim_win_get_height(win),
+    "in view"
+  )
 end
 
 T["a box sets threads apart: one background, as wide as the widest line, a line under it"] = function()

@@ -206,17 +206,14 @@ T[":Gr submit! and the picker's no-summary verdicts submit without asking for on
   end)
   vim.ui.select = select
   assert(ok, err)
-  h.eq(
-    {
-      "approve",
-      "request changes",
-      "comment",
-      "approve, no summary",
-      "request changes, no summary",
-      "comment, no summary",
-    },
-    offered
-  )
+  h.eq({
+    "approve",
+    "request changes",
+    "comment",
+    "approve, no summary",
+    "request changes, no summary",
+    "comment, no summary",
+  }, offered)
   h.eq({ { "approve", "" }, { "comment", "" } }, reviews())
 end
 

@@ -292,9 +292,10 @@ local function with_thread(ref, cb)
   end
   -- What is loaded opens a thread or a box at once; a thread it does not have yet waits for a load.
   local r = repo.get(root)
-  local load = (r.loaded_at and repo.thread(r, ref)) and repo.current or function(root_, cb_)
-    repo.load(root_, nil, cb_)
-  end
+  local load = (r.loaded_at and repo.thread(r, ref)) and repo.current
+    or function(root_, cb_)
+      repo.load(root_, nil, cb_)
+    end
   load(root, function(err, loaded)
     if err then
       return report(err)
@@ -961,7 +962,8 @@ function M.reveal(d)
   local top = needed <= height and d.first or d.last
   -- Only when some of it is out of sight, so a thread in view does not jump.
   local bottom = vim.fn.line("w$")
-  local hidden = d.first < view.topline or d.last >= bottom
+  local hidden = d.first < view.topline
+    or d.last >= bottom
     or vim.fn.screenpos(win, d.last, 1).row + d.lines > vim.fn.win_screenpos(win)[1] + height - 1
   if hidden then
     vim.fn.winrestview({ topline = top, topfill = 0 })
