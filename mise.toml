@@ -3,6 +3,7 @@ lockfile = true
 
 [tools]
 go = "prefix:1.27"
+stylua = "2.6.0"
 
 [env]
 GOBIN = "{{config_root}}/bin/tools"
@@ -50,13 +51,11 @@ fi
 """
 
 [tasks.fmt]
-description = "Format Go code, and the Neovim plugin's Lua when stylua is installed"
+description = "Format Go code, and the Neovim plugin's Lua"
 run = """
 set -eu
 go fmt ./...
-if command -v stylua >/dev/null; then
-  stylua --config-path nvim/.stylua.toml lua plugin nvim
-fi
+stylua --config-path nvim/.stylua.toml lua plugin nvim
 """
 
 [tasks.vet]

@@ -14,7 +14,7 @@ Tools come from mise (`mise.toml` pins Go).
 ```
 mise run build        # bin/gr
 mise run install      # build, then install to ~/.local/bin/gr
-mise run check        # go fmt, go vet, go test
+mise run check        # go fmt and stylua, go vet, go test
 mise run test-race
 mise run test-nvim    # the Neovim plugin's tests, headless against bin/gr
 mise run dist         # release archives for macOS and Linux in dist/
