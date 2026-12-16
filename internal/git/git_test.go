@@ -468,6 +468,33 @@ func TestPaths(t *testing.T) {
 	}
 }
 
+// Attributes reads .gitattributes as it is in the commit given, not in the worktree, and takes
+// paths literally.
+func TestAttributes(t *testing.T) {
+	r := gittest.New(t)
+	r.Write(".gitattributes", "gen/** linguist-generated\n*.x linguist-generated=true\n")
+	r.Write("vendor/.gitattributes", "* linguist-vendored\nkeep.go -linguist-vendored\n")
+	r.Write("main.go", "package main\n")
+	r.Commit("root")
+	r.Write(".gitattributes", "main.go linguist-generated\n")
+
+	got, err := open(t, r.Dir).Attributes(t.Context(), "HEAD",
+		[]string{"gen/a.go", "b[1].x", "vendor/v.go", "vendor/keep.go", "main.go", "gone/*"},
+		"linguist-generated", "linguist-vendored")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]map[string]string{
+		"gen/a.go":       {"linguist-generated": "set"},
+		"b[1].x":         {"linguist-generated": "true"},
+		"vendor/v.go":    {"linguist-vendored": "set"},
+		"vendor/keep.go": {"linguist-vendored": "unset"},
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("Attributes (-want +got):\n%s", diff)
+	}
+}
+
 // CommitsSince lists only the commits that change the paths given, taken literally.
 func TestCommitsSinceChangingPaths(t *testing.T) {
 	r := gittest.New(t)

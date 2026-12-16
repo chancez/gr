@@ -663,6 +663,34 @@ func (r *Repo) Paths(ctx context.Context, from, to string) ([]string, error) {
 	return paths, nil
 }
 
+// Attributes returns the values of attrs that the .gitattributes files at source, a commit, and
+// the repository's own attribute files give each of paths, by path then attribute: "set",
+// "unset", or the value, as git check-attr. An attribute left unspecified is left out.
+func (r *Repo) Attributes(ctx context.Context, source string, paths []string, attrs ...string) (map[string]map[string]string, error) {
+	got := map[string]map[string]string{}
+	if len(paths) == 0 || len(attrs) == 0 {
+		return got, nil
+	}
+	// The paths go in on stdin, as there can be more than a command line holds.
+	out, err := run(ctx, r.Dir, []byte(strings.Join(paths, "\x00")+"\x00"),
+		slices.Concat([]string{"check-attr", "-z", "--stdin", "--source=" + source}, attrs)...)
+	if err != nil {
+		return nil, err
+	}
+	fields := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
+	for i := 0; i+2 < len(fields); i += 3 {
+		path, attr, value := fields[i], fields[i+1], fields[i+2]
+		if value == "unspecified" {
+			continue
+		}
+		if got[path] == nil {
+			got[path] = map[string]string{}
+		}
+		got[path][attr] = value
+	}
+	return got, nil
+}
+
 // EmptyTree returns the id of the empty tree in this repository's hash algorithm.
 func (r *Repo) EmptyTree(ctx context.Context) (string, error) {
 	out, err := run(ctx, r.Dir, []byte{}, "hash-object", "-t", "tree", "--stdin")
