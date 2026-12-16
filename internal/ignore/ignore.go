@@ -188,26 +188,35 @@ func translateClass(s string) (string, int, bool) {
 // Match reports whether the file at path, relative to the repository's root with slashes, is
 // ignored. As in git, a file in an ignored directory cannot be re-included.
 func (m *Matcher) Match(path string) bool {
+	ignored, _ := m.Decide(path)
+	return ignored
+}
+
+// Decide is Match, also reporting whether any pattern matched path, so that what no pattern decides
+// can be left to something else.
+func (m *Matcher) Decide(path string) (ignored, matched bool) {
 	if m == nil || len(m.patterns) == 0 {
-		return false
+		return false, false
 	}
 	for i := range len(path) {
-		if path[i] == '/' && m.match(path[:i], true) {
-			return true
+		if path[i] == '/' {
+			if ignored, _ := m.match(path[:i], true); ignored {
+				return true, true
+			}
 		}
 	}
 	return m.match(path, false)
 }
 
-func (m *Matcher) match(path string, dir bool) bool {
+func (m *Matcher) match(path string, dir bool) (ignored, matched bool) {
 	for i := len(m.patterns) - 1; i >= 0; i-- {
 		p := m.patterns[i]
 		if p.dirOnly && !dir {
 			continue
 		}
 		if p.re.MatchString(path) {
-			return !p.negate
+			return !p.negate, true
 		}
 	}
-	return false
+	return false, false
 }

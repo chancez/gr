@@ -114,6 +114,32 @@ func TestMatch(t *testing.T) {
 	}
 }
 
+// Decide tells a path no pattern matches from one a negation re-includes.
+func TestDecide(t *testing.T) {
+	m := Parse([]byte("vendor/\n*.go\n!main.go\n"))
+	type decision struct {
+		Ignored bool
+		Matched bool
+	}
+	got := map[string]decision{}
+	for _, p := range []string{"vendor/main.go", "a.go", "main.go", "README"} {
+		ignored, matched := m.Decide(p)
+		got[p] = decision{
+			Ignored: ignored,
+			Matched: matched,
+		}
+	}
+	want := map[string]decision{
+		"vendor/main.go": {Ignored: true, Matched: true},
+		"a.go":           {Ignored: true, Matched: true},
+		"main.go":        {Ignored: false, Matched: true},
+		"README":         {Ignored: false, Matched: false},
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("Decide (-want +got):\n%s", diff)
+	}
+}
+
 // gitIgnored is which of paths git ignores with lines as the repository's .gitignore, in order.
 func gitIgnored(t *testing.T, lines string, paths []string) []string {
 	t.Helper()
