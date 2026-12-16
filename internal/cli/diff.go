@@ -91,10 +91,6 @@ func diffOf(ctx context.Context, svc *review.Service, change store.Change, rev s
 	if err != nil {
 		return diffJSON{}, err
 	}
-	ignored, err := svc.Ignored(ctx)
-	if err != nil {
-		return diffJSON{}, err
-	}
 	out := diffJSON{Change: change.Seq, Revision: rev.Seq, From: rev.BaseSHA, To: rev.HeadSHA, Files: []fileJSON{}}
 	var files []git.FileDiff
 	reviewed := func(f git.FileDiff) bool { return marks[review.DiffFileMark(f)] }
@@ -116,6 +112,14 @@ func diffOf(ctx context.Context, svc *review.Service, change store.Change, rev s
 			out.From = c.Parents[0]
 		}
 		reviewed = func(f git.FileDiff) bool { return marks.FileReviewed(c.SHA, f) }
+	}
+	var filePaths []string
+	for _, f := range files {
+		filePaths = append(filePaths, f.Path())
+	}
+	ignored, err := svc.Ignored(ctx, rev.HeadSHA, filePaths)
+	if err != nil {
+		return diffJSON{}, err
 	}
 	for _, p := range paths {
 		if _, ok := fileByPath(files, p); !ok {

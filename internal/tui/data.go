@@ -10,7 +10,6 @@ import (
 
 	"github.com/chancez/gr/internal/anchor"
 	"github.com/chancez/gr/internal/git"
-	"github.com/chancez/gr/internal/ignore"
 	"github.com/chancez/gr/internal/review"
 	"github.com/chancez/gr/internal/store"
 )
@@ -42,8 +41,8 @@ type changeData struct {
 	uncommitted     review.Uncommitted
 	diffUncommitted []git.FileDiff
 	loaded          map[string]bool
-	// ignored matches the files the ignore files leave collapsed.
-	ignored *ignore.Matcher
+	// ignored matches the files the ignore files and .gitattributes leave collapsed.
+	ignored review.Ignore
 	// threadFiles are the diffs, of just the thread's file, that excerpts are cut from.
 	threadFiles map[string][]git.FileDiff
 	threads     []review.ThreadView
@@ -151,9 +150,6 @@ func load(ctx context.Context, svc *review.Service, changeID string, opts *diffO
 	if d.revisions, err = svc.Revisions(ctx, change); err != nil {
 		return nil, err
 	}
-	if d.ignored, err = svc.Ignored(ctx); err != nil {
-		return nil, err
-	}
 	if d.commits, err = svc.Commits(ctx, rev); err != nil {
 		return nil, err
 	}
@@ -201,7 +197,7 @@ func reload(ctx context.Context, svc *review.Service, old *changeData) (*changeD
 	if d.revisions, err = svc.Revisions(ctx, change); err != nil {
 		return nil, err
 	}
-	if d.ignored, err = svc.Ignored(ctx); err != nil {
+	if d.ignored, err = readIgnored(ctx, svc, &d, nil); err != nil {
 		return nil, err
 	}
 	if err := loadDB(ctx, svc, &d); err != nil {
@@ -213,6 +209,30 @@ func reload(ctx context.Context, svc *review.Service, old *changeData) (*changeD
 		}
 	}
 	return &d, nil
+}
+
+// readIgnored reads what is ignored of the files d's views show, and of more, a view's files not
+// stored in d yet.
+func readIgnored(ctx context.Context, svc *review.Service, d *changeData, more []git.FileDiff) (review.Ignore, error) {
+	seen := map[string]bool{}
+	var paths []string
+	add := func(files []git.FileDiff) {
+		for _, f := range files {
+			if p := f.Path(); !seen[p] {
+				seen[p] = true
+				paths = append(paths, p)
+			}
+		}
+	}
+	add(d.diffFiles)
+	add(d.diffUncommitted)
+	add(d.uncommitted.Files)
+	add(d.interdiff)
+	for _, c := range d.commits {
+		add(d.commitFiles[c.SHA])
+	}
+	add(more)
+	return svc.Ignored(ctx, d.revision.HeadSHA, paths)
 }
 
 // loadDB reads threads, reviews, and marks, and the per-file diffs their excerpts need.
@@ -289,7 +309,9 @@ type viewLoadedMsg struct {
 	files      []git.FileDiff
 	placements map[string]store.Location
 	exact      bool
-	err        error
+	// ignored is what is ignored with the view's files, for a view whose files d lacks.
+	ignored *review.Ignore
+	err     error
 }
 
 // loadView reads a view's diff contents with d's options, through the service's cache.
@@ -337,6 +359,12 @@ func loadView(ctx context.Context, svc *review.Service, d *changeData, v view) v
 	if v.kind == viewDiff && !d.showsUncommitted() {
 		msg.placements, msg.err = placeInDiff(ctx, svc, d)
 	}
+	if v.kind == viewInterdiff {
+		// Only the interdiff can name files no other view does, those the change no longer has.
+		var ignored review.Ignore
+		ignored, msg.err = readIgnored(ctx, svc, d, msg.files)
+		msg.ignored = &ignored
+	}
 	return msg
 }
 
@@ -358,6 +386,9 @@ func (d *changeData) apply(msg viewLoadedMsg) {
 		d.interdiff, d.interdiffExact = msg.files, msg.exact
 	case view{kind: viewUncommitted}.key():
 		d.uncommitted.Files = msg.files
+	}
+	if msg.ignored != nil {
+		d.ignored = *msg.ignored
 	}
 	d.loaded[msg.key] = true
 }

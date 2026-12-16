@@ -684,6 +684,32 @@ func TestIgnoredFile(t *testing.T) {
 	}
 }
 
+// A file the change's .gitattributes marks generated or vendored is ignored, in the whole diff and
+// in the commit that adds it.
+func TestAttributedFileIgnored(t *testing.T) {
+	e := newTUIEnv(t)
+	e.repo.Write(".gitattributes", "gen.go linguist-generated\nvendor/** linguist-vendored\n")
+	e.repo.Write("gen.go", "package main\n")
+	e.repo.Write("vendor/v.go", "package v\n")
+	e.repo.Commit("generate")
+	e.drain(e.m.loadCmd())
+	files := func() []string {
+		var files []string
+		for _, it := range e.m.filesNav.items {
+			files = append(files, it.prefix+it.label)
+		}
+		return files
+	}
+	e.openNav("All changes")
+	if diff := cmp.Diff([]string{"A .gitattributes", "M main.go", "> 2 ignored"}, files()); diff != "" {
+		t.Errorf("whole diff's files (-want +got):\n%s", diff)
+	}
+	e.openNav("generate")
+	if diff := cmp.Diff([]string{"A .gitattributes", "> 2 ignored"}, files()); diff != "" {
+		t.Errorf("commit's files (-want +got):\n%s", diff)
+	}
+}
+
 func TestAllChangesToggle(t *testing.T) {
 	e := newTUIEnv(t)
 	e.openNav("say hello")

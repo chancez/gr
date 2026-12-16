@@ -14,7 +14,7 @@ import (
 
 func TestDiff(t *testing.T) {
 	e := newCLIEnv(t)
-	e.repo.Write("a.txt", gittest.Lines("a", "b", "c"), "gen.txt", gittest.Lines("g"))
+	e.repo.Write("a.txt", gittest.Lines("a", "b", "c"), "gen.txt", gittest.Lines("g"), ".gitattributes", "b.txt linguist-vendored\n")
 	root := e.repo.Commit("root")
 	e.repo.Git("checkout", "-q", "-b", "feature")
 	e.repo.Write("a.txt", gittest.Lines("a", "B", "c"), "gen.txt", gittest.Lines("G"))
@@ -53,6 +53,7 @@ func TestDiff(t *testing.T) {
 				NewBlob:  blob(second, "b.txt"),
 				Added:    1,
 				Reviewed: true,
+				Ignored:  true,
 				Hunks:    []hunkJSON{{NewStart: 1, NewLines: 1}},
 			},
 			{

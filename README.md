@@ -205,6 +205,9 @@ vendor/
 *.pb.go
 ```
 
+Files the change's `.gitattributes` marks `linguist-generated` or `linguist-vendored`, as GitHub
+reads them, are ignored too. A pattern in an ignore file overrides them, so `!` re-includes one.
+
 ## Hiding files
 
 `-` hides a file from the review, in every view of the tab: it leaves the diff, and the file list

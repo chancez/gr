@@ -122,6 +122,10 @@ func (m *model) loadCmd() tea.Cmd {
 			d.carryLoaded(old)
 			err = d.preload(ctx, svc, current)
 		}
+		if err == nil {
+			// After carrying the views over, which can bring files load does not list.
+			d.ignored, err = readIgnored(ctx, svc, d, nil)
+		}
 		slog.Debug("reload", "duration", time.Since(start), "err", err)
 		return dataMsg{data: d, err: err}
 	}
